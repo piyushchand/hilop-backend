@@ -23,7 +23,6 @@ const register_validation = [
   
   body('birthdate')
     .notEmpty().withMessage('Birthdate is required')
-    .isISO8601().withMessage('Please provide a valid date in ISO format (YYYY-MM-DD)')
 ];
 
 /**
