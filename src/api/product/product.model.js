@@ -1,0 +1,125 @@
+/**
+ * Product model schema
+ * Defines the structure for product data in the database
+ */
+const mongoose = require('mongoose');
+
+// Translatable string and array schemas
+const TranslatedString = new mongoose.Schema({
+  en: { type: String, trim: true },
+  hi: { type: String, trim: true }
+}, { _id: false });
+
+const TranslatedArray = new mongoose.Schema({
+  en: { type: [String], default: [] },
+  hi: { type: [String], default: [] }
+}, { _id: false });
+
+// FAQ Schema
+const FAQSchema = new mongoose.Schema({
+  question: TranslatedString,
+  answer: TranslatedString
+}, { _id: false });
+
+// Price Schema
+const PriceSchema = new mongoose.Schema({
+  base_price: {
+    type: Number,
+    required: [true, 'Base price is required'],
+    min: [0, 'Base price cannot be negative']
+  },
+  final_price: {
+    type: Number,
+    required: [true, 'Final price is required'],
+    min: [0, 'Final price cannot be negative']
+  },
+  discount: {
+    type: Number,
+    default: 0,
+    min: [0, 'Discount cannot be negative']
+  },
+  discount_type: {
+    type: String,
+    enum: ['percentage', 'fixed'],
+    default: 'percentage'
+  }
+}, { _id: false });
+
+// Why Choose Us Schema
+const WhyChooseUsSchema = new mongoose.Schema({
+  title: TranslatedString,
+  description: TranslatedString
+}, { _id: false });
+
+// Key Ingredient Schema
+const KeyIngredientSchema = new mongoose.Schema({
+  image: {
+    type: String,
+    required: [true, 'Ingredient image is required']
+  },
+  title: TranslatedString,
+  description: TranslatedString
+}, { _id: false });
+
+
+const ProductSchema = new mongoose.Schema({
+  images: {
+    type: [String],
+    required: [true, 'At least one product image is required'],
+    validate: {
+      validator: function(v) {
+        return v.length > 0;
+      },
+      message: 'Product must have at least one image'
+    }
+  },
+  name: {
+    type: TranslatedString,
+    required: true
+  },
+  label: {
+    type: TranslatedString
+  },
+  description: {
+    type: TranslatedString,
+    required: true
+  },
+  description_tags: {
+    type: TranslatedArray,
+    default: () => ({ en: [], hi: [] })
+  },
+  how_to_use: TranslatedString,
+  why_choose_us: {
+    type: [WhyChooseUsSchema],
+    default: []
+  },
+  key_ingredients: {
+    type: [KeyIngredientSchema],
+    default: []
+  },
+  how_it_works: TranslatedString,
+  price: {
+    type: PriceSchema,
+    required: [true, 'Price information is required']
+  },
+  faqs: {
+    type: [FAQSchema],
+    default: []
+  },
+  is_active: {
+    type: Boolean,
+    default: true
+  },
+  prescription: {
+    type: Boolean,
+    default: false
+  }
+}, {
+  timestamps: true
+});
+
+
+// Add index for efficient querying
+ProductSchema.index({ name: 'text', description: 'text' });
+
+module.exports = mongoose.model('Product', ProductSchema);
