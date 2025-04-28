@@ -23,7 +23,7 @@ router.use('/upload', upload_routes);
 router.get('/health', (req, res) => {
   res.status(200).json({
     success: true,
-    message: 'API is running',
+    message: 'API is running che',
     timestamp: new Date().toISOString()
   });
 });
