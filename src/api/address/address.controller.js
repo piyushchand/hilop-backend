@@ -1,0 +1,219 @@
+const { validationResult } = require('express-validator');
+const Address = require('./address.model');
+const asyncHandler = require('../../../middleware/async');
+
+/**
+ * @desc    Create a new address
+ * @route   POST /api/v1/addresses
+ * @access  Private
+ */
+exports.create_address = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  // Format phone number - remove '+' if present
+  if (req.body.phone_number && req.body.phone_number.startsWith('+')) {
+    req.body.phone_number = req.body.phone_number.substring(1);
+  }
+
+  // Add user ID to request body
+  req.body.user = req.user.id;
+
+  // Check if this is the first address for the user
+  const address_count = await Address.countDocuments({ user: req.user.id });
+  if (address_count === 0) {
+    // If it's the first address, set it as default
+    req.body.is_default = true;
+  } else if (req.body.is_default) {
+    // If setting this address as default, unset default for all other addresses
+    await Address.updateMany(
+      { user: req.user.id },
+      { $set: { is_default: false } }
+    );
+  }
+
+  // Create new address
+  const address = await Address.create(req.body);
+
+  // Return response
+  res.status(201).json({
+    success: true,
+    message: 'Address created successfully',
+    data: address
+  });
+});
+
+/**
+ * @desc    Get all addresses for the logged-in user
+ * @route   GET /api/v1/addresses
+ * @access  Private
+ */
+exports.get_addresses = asyncHandler(async (req, res) => {
+  let query = {};
+
+  // If user is not admin, only show their own addresses
+  if (!req.user.is_admin) {
+    query.user = req.user.id;
+  } else if (req.query.user) {
+    // If admin and user query param is provided, filter by that user
+    query.user = req.query.user;
+  }
+
+  // Get all addresses for the user
+  const addresses = await Address.find(query).sort({ is_default: -1, created_at: -1 });
+
+  // Return response
+  res.status(200).json({
+    success: true,
+    count: addresses.length,
+    data: addresses
+  });
+});
+
+/**
+ * @desc    Get single address by ID
+ * @route   GET /api/v1/addresses/:id
+ * @access  Private
+ */
+exports.get_address = asyncHandler(async (req, res) => {
+  // Find address by ID
+  const address = await Address.findById(req.params.id);
+
+  // Check if address exists
+  if (!address) {
+    return res.status(404).json({
+      success: false,
+      message: 'Address not found'
+    });
+  }
+
+  // Check if user is authorized to view this address
+  if (address.user.toString() !== req.user.id && !req.user.is_admin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Not authorized to access this address'
+    });
+  }
+
+  // Return response
+  res.status(200).json({
+    success: true,
+    data: address
+  });
+});
+
+/**
+ * @desc    Update an address
+ * @route   PUT /api/v1/addresses/:id
+ * @access  Private
+ */
+exports.update_address = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  // Format phone number - remove '+' if present
+  if (req.body.phone_number && req.body.phone_number.startsWith('+')) {
+    req.body.phone_number = req.body.phone_number.substring(1);
+  }
+
+  // Find address by ID
+  let address = await Address.findById(req.params.id);
+
+  // Check if address exists
+  if (!address) {
+    return res.status(404).json({
+      success: false,
+      message: 'Address not found'
+    });
+  }
+
+  // Check if user is authorized to update this address
+  if (address.user.toString() !== req.user.id && !req.user.is_admin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Not authorized to update this address'
+    });
+  }
+
+  // If setting this address as default, unset default for all other addresses
+  if (req.body.is_default) {
+    await Address.updateMany(
+      { user: address.user },
+      { $set: { is_default: false } }
+    );
+  }
+
+  // Update address
+  address = await Address.findByIdAndUpdate(
+    req.params.id, 
+    req.body, 
+    { 
+      new: true, 
+      runValidators: true 
+    }
+  );
+
+  // Return response
+  res.status(200).json({
+    success: true,
+    message: 'Address updated successfully',
+    data: address
+  });
+});
+
+/**
+ * @desc    Delete an address
+ * @route   DELETE /api/v1/addresses/:id
+ * @access  Private
+ */
+exports.delete_address = asyncHandler(async (req, res) => {
+  // Find address by ID
+  const address = await Address.findById(req.params.id);
+
+  // Check if address exists
+  if (!address) {
+    return res.status(404).json({
+      success: false,
+      message: 'Address not found'
+    });
+  }
+
+  // Check if user is authorized to delete this address
+  if (address.user.toString() !== req.user.id && !req.user.is_admin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Not authorized to delete this address'
+    });
+  }
+
+  // Delete address
+  await address.deleteOne();
+
+  // If the deleted address was the default one, set another address as default if available
+  if (address.is_default) {
+    const another_address = await Address.findOne({ user: address.user });
+    if (another_address) {
+      another_address.is_default = true;
+      await another_address.save();
+    }
+  }
+
+  // Return response
+  res.status(200).json({
+    success: true,
+    message: 'Address deleted successfully',
+    data: {}
+  });
+});

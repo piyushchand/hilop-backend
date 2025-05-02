@@ -11,6 +11,8 @@ const user_routes = require('./user/user.route');
 const product_routes = require('./product/product.route');
 const review_routes = require('./review/review.route');
 const upload_routes = require('./upload/upload.route');
+const test_routes = require('./test/test.route');
+const address_routes = require('./address/address.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -18,6 +20,8 @@ router.use('/user', user_routes);
 router.use('/products', product_routes);
 router.use('/reviews', review_routes);
 router.use('/upload', upload_routes);
+router.use('/tests', test_routes);
+router.use('/addresses', address_routes);
 
 // Health check route
 router.get('/health', (req, res) => {

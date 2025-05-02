@@ -20,9 +20,14 @@ exports.register = asyncHandler(async (req, res) => {
 
   const { name, email, mobile_number, birthdate } = req.body;
 
+  // Format mobile number - remove '+' if present
+  const formatted_mobile_number = mobile_number.startsWith('+') 
+    ? mobile_number.substring(1) 
+    : mobile_number;
+
   // Check if user already exists with this email or mobile number
   const existing_user = await User.findOne({
-    $or: [{ email }, { mobile_number }]
+    $or: [{ email }, { mobile_number: formatted_mobile_number }]
   });
 
   if (existing_user) {
@@ -36,12 +41,12 @@ exports.register = asyncHandler(async (req, res) => {
   const user = await User.create({
     name,
     email,
-    mobile_number,
+    mobile_number: formatted_mobile_number,
     birthdate
   });
 
   // Send OTP using Twilio Verify
-  const sms_response = await smsService.sendOTP(mobile_number);
+  const sms_response = await smsService.sendOTP(formatted_mobile_number);
 
   // Return response
   res.status(201).json({
@@ -121,9 +126,14 @@ exports.login = asyncHandler(async (req, res) => {
   }
 
   const { mobile_number, is_admin } = req.body;
+  
+  // Format mobile number - remove '+' if present
+  const formatted_mobile_number = mobile_number.startsWith('+') 
+    ? mobile_number.substring(1) 
+    : mobile_number;
 
   // Build query object
-  const query = { mobile_number };
+  const query = { mobile_number: formatted_mobile_number };
   if (is_admin) {
     query.is_admin = true;
   }
@@ -138,7 +148,7 @@ exports.login = asyncHandler(async (req, res) => {
   }
 
   // Send OTP using Twilio Verify
-  const sms_response = await smsService.sendOTP(mobile_number);
+  const sms_response = await smsService.sendOTP(formatted_mobile_number);
 
   // Return response
   res.status(200).json({

@@ -7,7 +7,7 @@ const twilio = require('twilio');
 
 /**
  * Send OTP to user's mobile number using Twilio Verify
- * @param {String} mobile_number - User's mobile number (with or without country code)
+ * @param {String} mobile_number - User's mobile number (without country code '+' prefix)
  * @returns {Promise<Object>} Response object with success status and message
  */
 const sendOTP = async (mobile_number) => {
@@ -16,10 +16,9 @@ const sendOTP = async (mobile_number) => {
     const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
     const TWILIO_VERIFY_SERVICE_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
 
-    // Format phone number (ensure it has + prefix if not already)
-    const formattedNumber = mobile_number.startsWith('+') 
-      ? mobile_number 
-      : `+${mobile_number}`;
+    // Format phone number (ensure it has + prefix)
+    // We assume mobile_number does not have '+' as we removed it in the controller
+    const formattedNumber = `+${mobile_number}`;
 
     // Send the OTP via Twilio Verify API
     const verification = await client.verify.v2
@@ -48,7 +47,7 @@ const sendOTP = async (mobile_number) => {
 
 /**
  * Verify OTP entered by user using Twilio Verify
- * @param {String} mobile_number - User's mobile number
+ * @param {String} mobile_number - User's mobile number (without country code '+' prefix)
  * @param {String} otp_code - OTP code entered by user
  * @returns {Promise<Object>} Response with verification result
  */
@@ -58,10 +57,9 @@ const verifyOTP = async (mobile_number, otp_code) => {
     const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
     const TWILIO_VERIFY_SERVICE_SID = process.env.TWILIO_VERIFY_SERVICE_SID;
 
-    // Format phone number (ensure it has + prefix if not already)
-    const formattedNumber = mobile_number.startsWith('+') 
-      ? mobile_number 
-      : `+${mobile_number}`;
+    // Format phone number (ensure it has + prefix)
+    // We assume mobile_number does not have '+' as we removed it in the controller
+    const formattedNumber = `+${mobile_number}`;
 
     // Verify the OTP code
     const verification_check = await client.verify.v2
