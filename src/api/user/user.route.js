@@ -4,6 +4,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const user_controller = require('./user.controller');
 const { 
   update_user_validation, 
@@ -12,6 +13,22 @@ const {
   user_list_validation 
 } = require('./user.validator');
 const { protect } = require('../../../middleware/auth');
+
+// Configure multer for memory storage (for S3 upload)
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    // Accept only image files
+    if (file.mimetype.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed!'), false);
+    }
+  }
+});
 
 // Admin middleware to check if user is an admin
 const admin = (req, res, next) => {
@@ -29,7 +46,7 @@ router.use(protect);
 
 // User profile routes
 router.get('/profile', user_controller.get_profile);
-router.put('/profile', update_user_validation, user_controller.update_profile);
+router.put('/profile', upload.single('profile_image'), update_user_validation, user_controller.update_profile);
 
 // Admin routes
 router.get('/list', admin, user_list_validation, user_controller.get_users);

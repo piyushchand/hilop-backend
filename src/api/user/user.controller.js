@@ -6,6 +6,12 @@ const { validationResult } = require('express-validator');
 const User = require('./user.model');
 const async_handler = require('../../../middleware/async');
 const mongoose = require('mongoose'); // Added mongoose import
+const { delete_file, extract_key_from_url, s3_client, s3_config } = require('../../../config/s3');
+const { PutObjectCommand } = require('@aws-sdk/client-s3');
+const fs = require('fs');
+const path = require('path');
+const util = require('util');
+const readFile = util.promisify(fs.readFile);
 
 /**
  * @desc    Get current user profile
@@ -55,7 +61,7 @@ exports.update_profile = async_handler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate, gender, profile_image } = req.body;
+  const { name, email, mobile_number, birthdate, gender } = req.body;
   
   // Check if email is already taken by another user
   if (email) {
@@ -93,7 +99,55 @@ exports.update_profile = async_handler(async (req, res) => {
   if (email) update_fields.email = email;
   if (mobile_number) update_fields.mobile_number = mobile_number;
   if (gender) update_fields.gender = gender;
-  if (profile_image) update_fields.profile_image = profile_image;
+  
+  // Handle profile image upload if file is provided
+  if (req.file) {
+    try {
+      // Get current user to check if they already have a profile image
+      const current_user = await User.findById(req.user.id);
+      
+      // If user has an existing profile image, delete it from S3
+      if (current_user.profile_image) {
+        const old_image_key = extract_key_from_url(current_user.profile_image);
+        try {
+          await delete_file(old_image_key);
+          console.log(`Deleted old profile image: ${old_image_key}`);
+        } catch (error) {
+          console.error('Error deleting old profile image:', error);
+          // Continue with the update even if deletion fails
+        }
+      }
+      
+      // Define the new image key using user ID and file extension
+      const file_extension = path.extname(req.file.originalname);
+      const image_key = `user/${req.user.id}${file_extension}`;
+      
+      // Upload the new image to S3
+      const upload_params = {
+        Bucket: s3_config.bucket,
+        Key: image_key,
+        Body: req.file.buffer,
+        ContentType: req.file.mimetype
+      };
+      
+      await s3_client.send(new PutObjectCommand(upload_params));
+      
+      // Generate the S3 URL for the uploaded image
+      const image_url = `https://${s3_config.bucket}.s3.${s3_config.region}.amazonaws.com/${image_key}`;
+      
+      // Add the image URL to the update fields
+      update_fields.profile_image = image_url;
+      
+      console.log(`Uploaded new profile image: ${image_key}`);
+    } catch (error) {
+      console.error('Error handling profile image upload:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Error uploading profile image',
+        error: error.message
+      });
+    }
+  }
   
   // Convert DD-MM-YYYY to Date object for storage
   if (birthdate) {
@@ -129,7 +183,8 @@ exports.update_profile = async_handler(async (req, res) => {
       birthdate: user_data.birthdate,
       gender: user_data.gender,
       profile_image: user_data.profile_image,
-      is_verified: user_data.is_verified
+      is_verified: user_data.is_verified,
+      is_admin: user_data.is_admin
     }
   });
 });
