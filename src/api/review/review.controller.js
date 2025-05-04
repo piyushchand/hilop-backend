@@ -68,6 +68,33 @@ exports.get_reviews = async_handler(async (req, res) => {
     .skip(skip)
     .limit(limit);
   
+  // Calculate rating statistics
+  const ratings = await Review.aggregate([
+    { $match: query_conditions },
+    { 
+      $group: {
+        _id: null,
+        average_rating: { $avg: '$rating' },
+        rating_distribution: {
+          $push: '$rating'
+        }
+      }
+    }
+  ]);
+  
+  // Process rating data
+  const rating_stats = {
+    average_rating: 0,
+    rating_counts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+  };
+  
+  if (ratings.length > 0) {
+    rating_stats.average_rating = parseFloat(ratings[0].average_rating.toFixed(1));
+    ratings[0].rating_distribution.forEach(rating => {
+      rating_stats.rating_counts[rating] += 1;
+    });
+  }
+  
   // Calculate pagination info
   const total_pages = Math.ceil(total / limit);
   const has_next_page = page < total_pages;
@@ -84,6 +111,7 @@ exports.get_reviews = async_handler(async (req, res) => {
       has_prev_page,
       limit
     },
+    ratings: rating_stats,
     data: reviews
   });
 });
