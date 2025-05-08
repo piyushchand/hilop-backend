@@ -102,6 +102,11 @@ const ProductSchema = new mongoose.Schema({
     type: PriceSchema,
     required: [true, 'Price information is required']
   },
+  category: {
+    type: String,
+    trim: true,
+    index: true
+  },
   faqs: {
     type: [FAQSchema],
     default: []
@@ -120,6 +125,6 @@ const ProductSchema = new mongoose.Schema({
 
 
 // Add index for efficient querying
-ProductSchema.index({ name: 'text', description: 'text' });
+ProductSchema.index({ name: 'text', description: 'text', category: 1 });
 
 module.exports = mongoose.model('Product', ProductSchema);

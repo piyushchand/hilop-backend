@@ -94,6 +94,7 @@ exports.create_product = async_handler(async (req, res) => {
     key_ingredients,
     how_it_works,
     price,
+    category,
     faqs
   } = req.body;
 
@@ -109,6 +110,7 @@ exports.create_product = async_handler(async (req, res) => {
     key_ingredients,
     how_it_works,
     price,
+    category,
     faqs
   });
 
@@ -241,12 +243,17 @@ exports.get_products = async_handler(async (req, res) => {
     query_obj.is_active = true;
   }
   
+  // Filter by category
+  if (req.query.category) {
+    query_obj.category = req.query.category;
+  }
+  
   // Get total count for pagination info
   const total = await Product.countDocuments(query_obj);
   
   // Get products with pagination
   const products = await Product.find(query_obj)
-    .select('name price images label is_active prescription')
+    .select('name price images label is_active prescription category')
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);
