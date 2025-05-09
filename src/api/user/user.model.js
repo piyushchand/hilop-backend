@@ -45,6 +45,11 @@ const UserSchema = new mongoose.Schema({
   },
   is_admin: {
     type: Boolean
+  },
+  hilop_coins: {
+    type: Number,
+    default: 0,
+    min: [0, 'Hilop coins cannot be negative']
   }
 }, {
   timestamps: true
