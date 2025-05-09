@@ -2,6 +2,7 @@ const { validationResult } = require('express-validator');
 const User = require('../user/user.model');
 const asyncHandler = require('../../../middleware/async');
 const smsService = require('../../../utils/smsService');
+const emailService = require('../../../utils/emailService');
 
 /**
  * @desc    Register a new user
@@ -125,38 +126,75 @@ exports.login = asyncHandler(async (req, res) => {
     });
   }
 
-  const { mobile_number, is_admin } = req.body;
+  const { mobile_number, email, is_admin } = req.body;
   
-  // Format mobile number - remove '+' if present
-  const formatted_mobile_number = mobile_number.startsWith('+') 
-    ? mobile_number.substring(1) 
-    : mobile_number;
-
-  // Build query object
-  const query = { mobile_number: formatted_mobile_number };
-  if (is_admin) {
-    query.is_admin = true;
-  }
-
-  // Find user by mobile number and admin status if specified
-  const user = await User.findOne(query);
-  if (!user) {
-    return res.status(404).json({
+  // Check if we have either mobile_number or email
+  if (!mobile_number && !email) {
+    return res.status(400).json({
       success: false,
-      message: 'User not found with the provided credentials'
+      message: 'Either mobile number or email is required'
     });
   }
 
-  // Send OTP using Twilio Verify
-  const sms_response = await smsService.sendOTP(formatted_mobile_number);
+  let user;
+  let otp_response;
+
+  // Admin login with email
+  if (is_admin && email) {
+    // Find admin user by email
+    user = await User.findOne({ email, is_admin: true });
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'Admin not found with the provided email'
+      });
+    }
+    
+    // Send OTP via email
+    otp_response = await emailService.send_email_otp(email);
+  } 
+  // Regular user login with mobile number
+  else if (mobile_number) {
+    // Format mobile number - remove '+' if present
+    const formatted_mobile_number = mobile_number.startsWith('+') 
+      ? mobile_number.substring(1) 
+      : mobile_number;
+
+    // Build query object
+    const query = { mobile_number: formatted_mobile_number };
+    if (is_admin) {
+      query.is_admin = true;
+    }
+
+    // Find user by mobile number and admin status if specified
+    user = await User.findOne(query);
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found with the provided credentials'
+      });
+    }
+
+    // Send OTP using Twilio Verify
+    otp_response = await smsService.sendOTP(formatted_mobile_number);
+  }
+  else {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid login method'
+    });
+  }
 
   // Return response
   res.status(200).json({
     success: true,
-    message: 'OTP sent for login verification',
-    otp_sent: sms_response.success,
+    message: `OTP sent for login verification${email ? ' to your email' : ''}`,
+    otp_sent: otp_response.success,
     data: {
-      user_id: user._id
+      user_id: user._id,
+      is_email_otp: !!email
     }
   });
 });
@@ -176,7 +214,7 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     });
   }
 
-  const { user_id, otp } = req.body;
+  const { user_id, otp, is_email_otp } = req.body;
 
   // Find user by ID
   const user = await User.findById(user_id);
@@ -187,8 +225,16 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     });
   }
 
-  // Verify OTP using Twilio Verify
-  const verification_result = await smsService.verifyOTP(user.mobile_number, otp);
+  let verification_result;
+
+  // Verify OTP based on the method used
+  if (is_email_otp) {
+    // Verify email OTP
+    verification_result = await emailService.verify_email_otp(user.email, otp);
+  } else {
+    // Verify SMS OTP using Twilio Verify
+    verification_result = await smsService.verifyOTP(user.mobile_number, otp);
+  }
   
   if (!verification_result.success) {
     return res.status(400).json({
@@ -211,7 +257,8 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
         name: user.name,
         email: user.email,
         mobile_number: user.mobile_number,
-        is_verified: user.is_verified
+        is_verified: user.is_verified,
+        is_admin: user.is_admin
       }
     }
   });

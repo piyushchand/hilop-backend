@@ -36,7 +36,11 @@ const otp_validation = [
   body('otp')
     .notEmpty().withMessage('OTP is required')
     .isLength({ min: 6, max: 6 }).withMessage('OTP must be 6 digits')
-    .isNumeric().withMessage('OTP must contain only numbers')
+    .isNumeric().withMessage('OTP must contain only numbers'),
+    
+  body('is_email_otp')
+    .optional()
+    .isBoolean().withMessage('is_email_otp must be a boolean value')
 ];
 
 /**
@@ -44,7 +48,22 @@ const otp_validation = [
  */
 const login_validation = [
   body('mobile_number')
-    .notEmpty().withMessage('Mobile number is required')
+    .optional()
+    .custom((value, { req }) => {
+      // Either mobile_number or email must be provided
+      if (!value && !req.body.email) {
+        throw new Error('Either mobile number or email is required');
+      }
+      return true;
+    }),
+  
+  body('email')
+    .optional()
+    .isEmail().withMessage('Please provide a valid email address'),
+  
+  body('is_admin')
+    .optional()
+    .isBoolean().withMessage('is_admin must be a boolean value')
 ];
 
 module.exports = {
