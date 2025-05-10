@@ -3,6 +3,55 @@ const Test = require('./test.model');
 const asyncHandler = require('../../../middleware/async');
 
 /**
+ * Helper function to format test data based on language preference
+ * @param {Object} test - The test object
+ * @param {String} lang - Language preference ('en' or 'hi')
+ * @returns {Object} - Formatted test object
+ */
+const format_test_for_language = (test, lang = null) => {
+  const test_obj = test.toObject();
+  const formatted_test = { ...test_obj };
+
+  // If no specific language is requested, return data in both languages
+  if (!lang) {
+    return formatted_test;
+  }
+
+  // Format title based on language
+  if (lang === 'en') {
+    formatted_test.title = test_obj.title_en;
+    delete formatted_test.title_en;
+    delete formatted_test.title_hi;
+  } else if (lang === 'hi') {
+    formatted_test.title = test_obj.title_hi;
+    delete formatted_test.title_en;
+    delete formatted_test.title_hi;
+  }
+
+  // Format questions and answers
+  if (formatted_test.questions && Array.isArray(formatted_test.questions)) {
+    formatted_test.questions = formatted_test.questions.map(question => {
+      const formatted_question = {
+        _id: question._id,
+        text: lang === 'en' ? question.text_en : question.text_hi
+      };
+
+      // Format answers
+      if (question.answers && Array.isArray(question.answers)) {
+        formatted_question.answers = question.answers.map(answer => ({
+          _id: answer._id,
+          text: lang === 'en' ? answer.text_en : answer.text_hi
+        }));
+      }
+
+      return formatted_question;
+    });
+  }
+
+  return formatted_test;
+};
+
+/**
  * @desc    Create a new test
  * @route   POST /api/v1/tests
  * @access  Private
@@ -34,14 +83,26 @@ exports.create_test = asyncHandler(async (req, res) => {
  * @access  Public
  */
 exports.get_tests = asyncHandler(async (req, res) => {
+  // Get language preference (null if not specified)
+  const lang = req.query.lang || null;
+  
   // Get all tests but only return titles and _id
   const tests = await Test.find().select('title_en title_hi created_at');
+  
+  // Format tests for language if specified
+  const formatted_tests = lang ? tests.map(test => {
+    return {
+      _id: test._id,
+      title: lang === 'en' ? test.title_en : test.title_hi,
+      created_at: test.created_at
+    };
+  }) : tests;
 
   // Return response
   res.status(200).json({
     success: true,
-    count: tests.length,
-    data: tests
+    count: formatted_tests.length,
+    data: formatted_tests
   });
 });
 
@@ -51,6 +112,9 @@ exports.get_tests = asyncHandler(async (req, res) => {
  * @access  Public
  */
 exports.get_test = asyncHandler(async (req, res) => {
+  // Get language preference (null if not specified)
+  const lang = req.query.lang || null;
+  
   // Find test by ID
   const test = await Test.findById(req.params.id);
 
@@ -61,11 +125,14 @@ exports.get_test = asyncHandler(async (req, res) => {
       message: 'Test not found'
     });
   }
+  
+  // Format test for language if specified
+  const formatted_test = lang ? format_test_for_language(test, lang) : test;
 
   // Return response
   res.status(200).json({
     success: true,
-    data: test
+    data: formatted_test
   });
 });
 
