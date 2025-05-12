@@ -18,6 +18,29 @@ const CartItemSchema = new mongoose.Schema({
   }
 }, { _id: false });
 
+// Coupon Schema (sub-document)
+const CouponSchema = new mongoose.Schema({
+  code: {
+    type: String,
+    required: true,
+    trim: true,
+    uppercase: true
+  },
+  discount_type: {
+    type: String,
+    enum: ['percentage', 'fixed'],
+    required: true
+  },
+  discount_value: {
+    type: Number,
+    required: true
+  },
+  discount_amount: {
+    type: Number,
+    required: true
+  }
+}, { _id: false });
+
 // Cart Schema
 const CartSchema = new mongoose.Schema({
   user: {
@@ -33,6 +56,10 @@ const CartSchema = new mongoose.Schema({
   use_coins: {
     type: Boolean,
     default: false
+  },
+  coupon: {
+    type: CouponSchema,
+    default: null
   },
   updated_at: {
     type: Date,

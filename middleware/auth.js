@@ -63,6 +63,34 @@ const protect = async_handler(async (req, res, next) => {
   }
 });
 
+/**
+ * Middleware for role-based access control
+ * @param {String} role - Role required to access the route
+ * @returns {Function} Middleware function
+ */
+const authorize = (role) => {
+  return (req, res, next) => {
+    // Check if user exists and has the required role
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authorized to access this route'
+      });
+    }
+
+    // Check if user has admin role when admin is required
+    if (role === 'admin' && !req.user.is_admin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to access this route. Admin privileges required.'
+      });
+    }
+
+    next();
+  };
+};
+
 module.exports = {
-  protect
+  protect,
+  authorize
 };
