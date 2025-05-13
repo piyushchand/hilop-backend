@@ -1,0 +1,467 @@
+/**
+ * Order Controller
+ * Handles order creation, retrieval, updates and cancellation
+ */
+const { validationResult } = require('express-validator');
+const mongoose = require('mongoose');
+const Order = require('./order.model');
+const Cart = require('../cart/cart.model');
+const User = require('../user/user.model');
+const Product = require('../product/product.model');
+const async_handler = require('../../../middleware/async');
+
+/**
+ * @desc    Create a new order
+ * @route   POST /api/v1/orders
+ * @access  Private
+ */
+exports.create_order = async_handler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const user_id = req.user.id;
+  const { shipping_address_id, payment_method, razorpay_payment_id, razorpay_order_id, razorpay_signature, notes } = req.body;
+
+  // Start a transaction
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    // Get user's cart
+    const cart = await Cart.findOne({ user: user_id }).populate('items.product');
+    
+    if (!cart || cart.items.length === 0) {
+      await session.abortTransaction();
+      session.endSession();
+      return res.status(400).json({
+        success: false,
+        message: 'Your cart is empty'
+      });
+    }
+
+    // Get user for coins information
+    const user = await User.findById(user_id);
+    if (!user) {
+      await session.abortTransaction();
+      session.endSession();
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    // Get shipping address
+    const address = user.addresses.id(shipping_address_id);
+    if (!address) {
+      await session.abortTransaction();
+      session.endSession();
+      return res.status(404).json({
+        success: false,
+        message: 'Shipping address not found'
+      });
+    }
+
+    // Calculate order totals
+    let subtotal = 0;
+    const order_items = [];
+
+    // Process each cart item
+    for (const item of cart.items) {
+      const product = item.product;
+      
+      // Check if product is active
+      if (!product.is_active) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(400).json({
+          success: false,
+          message: `Product "${product.name.en}" is no longer available`
+        });
+      }
+
+      const item_price = product.price.final_price;
+      const item_total = item_price * item.quantity;
+      subtotal += item_total;
+
+      // Add to order items
+      order_items.push({
+        product: product._id,
+        name: product.name.en,
+        quantity: item.quantity,
+        price: item_price,
+        total: item_total
+      });
+    }
+
+    // Set default values
+    const shipping_fee = 0; // Can be calculated based on business logic
+    const tax = 0; // Can be calculated based on business logic
+    let total = subtotal + shipping_fee + tax;
+    
+    // Apply Hilop coins discount if enabled
+    let hilop_coins_used = 0;
+    let hilop_coins_discount = 0;
+    
+    if (cart.use_coins && user.hilop_coins > 0) {
+      // Each coin is worth ₹1
+      hilop_coins_used = Math.min(user.hilop_coins, Math.floor(total));
+      hilop_coins_discount = hilop_coins_used;
+      total -= hilop_coins_discount;
+    }
+
+    // Apply coupon discount if available
+    let coupon = null;
+    if (cart.coupon && cart.coupon.code) {
+      coupon = cart.coupon;
+      total -= coupon.discount_amount;
+    }
+
+    // Create payment object
+    const payment = {
+      method: payment_method,
+      status: payment_method === 'cod' ? 'pending' : 'completed'
+    };
+
+    // Add Razorpay details if payment method is Razorpay
+    if (payment_method === 'razorpay') {
+      if (!razorpay_payment_id || !razorpay_order_id || !razorpay_signature) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(400).json({
+          success: false,
+          message: 'Razorpay payment details are required'
+        });
+      }
+
+      payment.razorpay_payment_id = razorpay_payment_id;
+      payment.razorpay_order_id = razorpay_order_id;
+      payment.razorpay_signature = razorpay_signature;
+    }
+
+    // Create order
+    const order = new Order({
+      user: user_id,
+      items: order_items,
+      shipping_address: {
+        name: address.name,
+        phone_number: address.phone_number,
+        address: address.address,
+        landmark: address.landmark,
+        city: address.city,
+        zipcode: address.zipcode,
+        state: address.state,
+        country: address.country
+      },
+      payment,
+      subtotal,
+      shipping_fee,
+      tax,
+      hilop_coins_used,
+      hilop_coins_discount,
+      coupon,
+      total,
+      notes
+    });
+
+    await order.save({ session });
+
+    // Deduct Hilop coins if used
+    if (hilop_coins_used > 0) {
+      user.hilop_coins -= hilop_coins_used;
+      await user.save({ session });
+    }
+
+    // Clear the user's cart
+    cart.items = [];
+    cart.use_coins = false;
+    cart.coupon = undefined;
+    await cart.save({ session });
+
+    // Commit the transaction
+    await session.commitTransaction();
+    session.endSession();
+
+    res.status(201).json({
+      success: true,
+      message: 'Order created successfully',
+      data: {
+        order_id: order._id,
+        order_number: order.order_number,
+        total: order.total,
+        payment_status: order.payment.status,
+        order_status: order.status
+      }
+    });
+  } catch (error) {
+    // Abort transaction on error
+    await session.abortTransaction();
+    session.endSession();
+    
+    console.error('Order creation error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error creating order',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * @desc    Get all orders for a user
+ * @route   GET /api/v1/orders
+ * @access  Private
+ */
+exports.get_orders = async_handler(async (req, res) => {
+  const user_id = req.user.id;
+  
+  // Pagination
+  const page = parseInt(req.query.page, 10) || 1;
+  const limit = parseInt(req.query.limit, 10) || 10;
+  const skip = (page - 1) * limit;
+  
+  // Build query
+  const query_obj = { user: user_id };
+  
+  // Filter by status if provided
+  if (req.query.status) {
+    query_obj.status = req.query.status;
+  }
+  
+  // Get total count for pagination info
+  const total = await Order.countDocuments(query_obj);
+  
+  // Get orders with pagination
+  const orders = await Order.find(query_obj)
+    .select('order_number items.name items.quantity total status payment.status createdAt')
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit);
+  
+  // Calculate pagination info
+  const total_pages = Math.ceil(total / limit);
+  const has_next_page = page < total_pages;
+  const has_prev_page = page > 1;
+  
+  res.status(200).json({
+    success: true,
+    count: orders.length,
+    pagination: {
+      total,
+      total_pages,
+      current_page: page,
+      has_next_page,
+      has_prev_page,
+      limit
+    },
+    data: orders
+  });
+});
+
+/**
+ * @desc    Get a single order by ID
+ * @route   GET /api/v1/orders/:id
+ * @access  Private
+ */
+exports.get_order = async_handler(async (req, res) => {
+  const order_id = req.params.id;
+  const user_id = req.user.id;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  // Find order
+  const order = await Order.findById(order_id);
+
+  if (!order) {
+    return res.status(404).json({
+      success: false,
+      message: 'Order not found'
+    });
+  }
+
+  // Check if the order belongs to the user or if the user is an admin
+  if (order.user.toString() !== user_id && !req.user.is_admin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Not authorized to access this order'
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: order
+  });
+});
+
+/**
+ * @desc    Cancel an order
+ * @route   PUT /api/v1/orders/:id/cancel
+ * @access  Private
+ */
+exports.cancel_order = async_handler(async (req, res) => {
+  const order_id = req.params.id;
+  const user_id = req.user.id;
+  const { reason } = req.body;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  // Find order
+  const order = await Order.findById(order_id);
+
+  if (!order) {
+    return res.status(404).json({
+      success: false,
+      message: 'Order not found'
+    });
+  }
+
+  // Check if the order belongs to the user or if the user is an admin
+  if (order.user.toString() !== user_id && !req.user.is_admin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Not authorized to cancel this order'
+    });
+  }
+
+  // Check if the order can be cancelled
+  if (order.status === 'delivered' || order.status === 'cancelled') {
+    return res.status(400).json({
+      success: false,
+      message: `Order cannot be cancelled because it is already ${order.status}`
+    });
+  }
+
+  // Start a transaction
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    // Update order status
+    order.status = 'cancelled';
+    order.cancelled_at = new Date();
+    order.cancelled_reason = reason || 'Cancelled by user';
+    
+    // If payment was completed, set refund status to pending
+    if (order.payment.status === 'completed') {
+      order.refund_status = 'pending';
+    }
+    
+    await order.save({ session });
+
+    // Refund Hilop coins if they were used
+    if (order.hilop_coins_used > 0) {
+      const user = await User.findById(user_id);
+      user.hilop_coins += order.hilop_coins_used;
+      await user.save({ session });
+    }
+
+    // Commit the transaction
+    await session.commitTransaction();
+    session.endSession();
+
+    res.status(200).json({
+      success: true,
+      message: 'Order cancelled successfully',
+      data: {
+        order_id: order._id,
+        order_number: order.order_number,
+        status: order.status,
+        refund_status: order.refund_status
+      }
+    });
+  } catch (error) {
+    // Abort transaction on error
+    await session.abortTransaction();
+    session.endSession();
+    
+    console.error('Order cancellation error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error cancelling order',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * @desc    Update order status (Admin only)
+ * @route   PUT /api/v1/orders/:id/status
+ * @access  Private/Admin
+ */
+exports.update_order_status = async_handler(async (req, res) => {
+  const order_id = req.params.id;
+  const { status, tracking_number, estimated_delivery_date, admin_notes } = req.body;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  // Find order
+  const order = await Order.findById(order_id);
+
+  if (!order) {
+    return res.status(404).json({
+      success: false,
+      message: 'Order not found'
+    });
+  }
+
+  // Check if the status is valid
+  const valid_statuses = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
+  if (status && !valid_statuses.includes(status)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid status'
+    });
+  }
+
+  // Update order
+  if (status) order.status = status;
+  if (tracking_number) order.tracking_number = tracking_number;
+  if (estimated_delivery_date) order.estimated_delivery_date = estimated_delivery_date;
+  if (admin_notes) order.admin_notes = admin_notes;
+
+  // If cancelling the order, set cancelled_at
+  if (status === 'cancelled' && order.status !== 'cancelled') {
+    order.cancelled_at = new Date();
+    order.cancelled_reason = 'Cancelled by admin';
+    
+    // If payment was completed, set refund status to pending
+    if (order.payment.status === 'completed') {
+      order.refund_status = 'pending';
+    }
+  }
+
+  await order.save();
+
+  res.status(200).json({
+    success: true,
+    message: 'Order updated successfully',
+    data: {
+      order_id: order._id,
+      order_number: order.order_number,
+      status: order.status
+    }
+  });
+});

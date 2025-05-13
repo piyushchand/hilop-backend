@@ -1,0 +1,24 @@
+/**
+ * Order Routes
+ * Routes for order management
+ */
+const express = require('express');
+const router = express.Router();
+const order_controller = require('./order.controller');
+const { 
+  create_order_validation, 
+  cancel_order_validation,
+  update_order_status_validation
+} = require('./order.validator');
+const { protect, authorize } = require('../../../middleware/auth');
+
+// User routes (protected)
+router.post('/', protect, create_order_validation, order_controller.create_order);
+router.get('/', protect, order_controller.get_orders);
+router.get('/:id', protect, order_controller.get_order);
+router.put('/:id/cancel', protect, cancel_order_validation, order_controller.cancel_order);
+
+// Admin routes (protected and require admin role)
+router.put('/:id/status', protect, authorize('admin'), update_order_status_validation, order_controller.update_order_status);
+
+module.exports = router;

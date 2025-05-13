@@ -15,6 +15,7 @@ const test_routes = require('./test/test.route');
 const address_routes = require('./address/address.route');
 const cart_routes = require('./cart/cart.route');
 const coupon_routes = require('./coupon/coupon.route');
+const order_routes = require('./order/order.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -26,6 +27,7 @@ router.use('/tests', test_routes);
 router.use('/addresses', address_routes);
 router.use('/cart', cart_routes);
 router.use('/coupons', coupon_routes);
+router.use('/orders', order_routes);
 
 // Health check route
 router.get('/health', (req, res) => {
