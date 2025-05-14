@@ -1,6 +1,8 @@
 const { validationResult } = require('express-validator');
 const Test = require('./test.model');
+const Product = require('../product/product.model');
 const asyncHandler = require('../../../middleware/async');
+const mongoose = require('mongoose');
 
 /**
  * Helper function to format test data based on language preference
@@ -66,8 +68,32 @@ exports.create_test = asyncHandler(async (req, res) => {
     });
   }
 
+  // Check if product exists
+  const product = await Product.findById(req.body.product_id);
+  if (!product) {
+    return res.status(404).json({
+      success: false,
+      message: 'Product not found'
+    });
+  }
+
+  // Check if product already has a test
+  if (product.test_id) {
+    return res.status(400).json({
+      success: false,
+      message: 'Product already has a test associated with it'
+    });
+  }
+
   // Create new test
   const test = await Test.create(req.body);
+
+  // Set test ID in product
+  await Product.findByIdAndUpdate(
+    req.body.product_id,
+    { test_id: test._id },
+    { new: true }
+  );
 
   // Return response
   res.status(201).json({
@@ -162,6 +188,38 @@ exports.update_test = asyncHandler(async (req, res) => {
     });
   }
 
+  // If product_id is being updated, handle the change
+  if (req.body.product_id && test.product_id.toString() !== req.body.product_id) {
+    // Check if new product exists
+    const new_product = await Product.findById(req.body.product_id);
+    if (!new_product) {
+      return res.status(404).json({
+        success: false,
+        message: 'New product not found'
+      });
+    }
+    
+    // Check if new product already has a test
+    if (new_product.test_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'New product already has a test associated with it'
+      });
+    }
+
+    // Remove test from old product
+    await Product.findByIdAndUpdate(
+      test.product_id,
+      { test_id: null }
+    );
+
+    // Set test for new product
+    await Product.findByIdAndUpdate(
+      req.body.product_id,
+      { test_id: test._id }
+    );
+  }
+
   // Update test
   test = await Test.findByIdAndUpdate(
     req.params.id, 
@@ -196,6 +254,12 @@ exports.delete_test = asyncHandler(async (req, res) => {
       message: 'Test not found'
     });
   }
+
+  // Remove test from product
+  await Product.findByIdAndUpdate(
+    test.product_id,
+    { test_id: null }
+  );
 
   // Delete test
   await test.deleteOne();

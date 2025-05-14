@@ -118,6 +118,11 @@ const ProductSchema = new mongoose.Schema({
   prescription: {
     type: Boolean,
     default: false
+  },
+  test_id: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Test',
+    default: null
   }
 }, {
   timestamps: true

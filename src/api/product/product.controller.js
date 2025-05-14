@@ -253,7 +253,7 @@ exports.get_products = async_handler(async (req, res) => {
   
   // Get products with pagination
   const products = await Product.find(query_obj)
-    .select('name price images label is_active prescription category')
+    .select('name price images label is_active prescription category test_id')
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);
@@ -298,7 +298,7 @@ exports.get_products = async_handler(async (req, res) => {
 });
 
 /**
- * @desc    Get a single product by ID with review statistics
+ * @desc    Get a single product by ID with review statistics and tests
  * @route   GET /api/v1/products/:id
  * @access  Public
  */
@@ -316,7 +316,7 @@ exports.get_product = async_handler(async (req, res) => {
     });
   }
 
-  // Find product
+  // Find product without populating test details
   const product = await Product.findById(product_id);
 
   if (!product) {
@@ -375,6 +375,9 @@ exports.get_product = async_handler(async (req, res) => {
 
   // Format product for language
   const formatted_product = format_product_for_language(product, lang);
+
+  // Keep test_id as is - no need to format or rename
+  // The test_id will be included in the response if it exists
 
   res.status(200).json({
     success: true,

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { Schema } = mongoose;
 
 /**
  * Answer Schema
@@ -44,6 +45,11 @@ const QuestionSchema = new mongoose.Schema({
  * Represents a test with multiple questions
  */
 const TestSchema = new mongoose.Schema({
+  product_id: {
+    type: Schema.Types.ObjectId,
+    ref: 'Product',
+    required: [true, 'Product ID is required']
+  },
   title_en: {
     type: String,
     required: [true, 'Test title in English is required'],
