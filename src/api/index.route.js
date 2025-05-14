@@ -17,6 +17,7 @@ const address_routes = require('./address/address.route');
 const cart_routes = require('./cart/cart.route');
 const coupon_routes = require('./coupon/coupon.route');
 const order_routes = require('./order/order.route');
+const trending_product_routes = require('./trending_product/trending_product.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -30,6 +31,7 @@ router.use('/addresses', address_routes);
 router.use('/cart', cart_routes);
 router.use('/coupons', coupon_routes);
 router.use('/orders', order_routes);
+router.use('/trending-products', trending_product_routes);
 
 // Health check route
 router.get('/health', (req, res) => {
