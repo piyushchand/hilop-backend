@@ -1,0 +1,289 @@
+const { validationResult } = require('express-validator');
+const TestResult = require('./test_result.model');
+const Test = require('../test/test.model');
+const asyncHandler = require('../../../middleware/async');
+const mongoose = require('mongoose');
+
+/**
+ * @desc    Start a new test or get existing in-progress test
+ * @route   POST /api/v1/test-results/start
+ * @access  Private
+ */
+exports.start_test = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { test_id } = req.body;
+  const user_id = req.user.id;
+
+  // Check if test exists
+  const test = await Test.findById(test_id);
+  if (!test) {
+    return res.status(404).json({
+      success: false,
+      message: 'Test not found'
+    });
+  }
+
+  // Check if user already has an in-progress test
+  let test_result = await TestResult.findOne({
+    user_id,
+    test_id,
+    is_completed: false
+  });
+
+  // If no in-progress test, create a new one
+  if (!test_result) {
+    test_result = await TestResult.create({
+      user_id,
+      test_id,
+      answers: []
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    message: 'Test started successfully',
+    data: test_result
+  });
+});
+
+/**
+ * @desc    Save a user's answer to a question
+ * @route   POST /api/v1/test-results/answer
+ * @access  Private
+ */
+exports.save_answer = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { test_id, question_id, answer_id } = req.body;
+  const user_id = req.user.id;
+
+  // Check if test exists
+  const test = await Test.findById(test_id);
+  if (!test) {
+    return res.status(404).json({
+      success: false,
+      message: 'Test not found'
+    });
+  }
+
+  // Find the question and answer in the test
+  const question = test.questions.id(question_id);
+  if (!question) {
+    return res.status(404).json({
+      success: false,
+      message: 'Question not found in this test'
+    });
+  }
+
+  const answer = question.answers.id(answer_id);
+  if (!answer) {
+    return res.status(404).json({
+      success: false,
+      message: 'Answer not found for this question'
+    });
+  }
+
+  // Get or create test result
+  let test_result = await TestResult.findOne({
+    user_id,
+    test_id,
+    is_completed: false
+  });
+
+  if (!test_result) {
+    test_result = await TestResult.create({
+      user_id,
+      test_id,
+      answers: []
+    });
+  }
+
+  // Check if this question has already been answered
+  const existing_answer_index = test_result.answers.findIndex(
+    a => a.question_id.toString() === question_id
+  );
+
+  // Get the question and answer text (for admin readability)
+  const question_text = question.text_en; // Using English for simplicity
+  const answer_text = answer.text_en;
+
+  // Create the new answer object
+  const new_answer = {
+    question_id,
+    question_text,
+    answer_id,
+    answer_text
+  };
+
+  // Update or add the answer
+  if (existing_answer_index !== -1) {
+    // Replace existing answer
+    test_result.answers[existing_answer_index] = new_answer;
+  } else {
+    // Add new answer
+    test_result.answers.push(new_answer);
+  }
+
+  // Check if all questions have been answered
+  if (test_result.answers.length === test.questions.length) {
+    test_result.is_completed = true;
+    test_result.completed_at = Date.now();
+  }
+
+  // Save the updated test result
+  await test_result.save();
+
+  res.status(200).json({
+    success: true,
+    message: 'Answer saved successfully',
+    data: {
+      test_result_id: test_result._id,
+      is_completed: test_result.is_completed,
+      answers_count: test_result.answers.length,
+      total_questions: test.questions.length
+    }
+  });
+});
+
+/**
+ * @desc    Complete a test
+ * @route   PUT /api/v1/test-results/:id/complete
+ * @access  Private
+ */
+exports.complete_test = asyncHandler(async (req, res) => {
+  const user_id = req.user.id;
+  const test_result_id = req.params.id;
+
+  // Find the test result
+  const test_result = await TestResult.findOne({
+    _id: test_result_id,
+    user_id
+  });
+
+  if (!test_result) {
+    return res.status(404).json({
+      success: false,
+      message: 'Test result not found'
+    });
+  }
+
+  // Mark as completed
+  test_result.is_completed = true;
+  test_result.completed_at = Date.now();
+  await test_result.save();
+
+  res.status(200).json({
+    success: true,
+    message: 'Test marked as completed',
+    data: {
+      test_result_id: test_result._id,
+      is_completed: test_result.is_completed,
+      answers_count: test_result.answers.length
+    }
+  });
+});
+
+/**
+ * @desc    Get all test results for a user
+ * @route   GET /api/v1/test-results
+ * @access  Private
+ */
+exports.get_user_test_results = asyncHandler(async (req, res) => {
+  const user_id = req.user.id;
+
+  // Get all test results for the user
+  const test_results = await TestResult.find({ user_id })
+    .populate('test_id', 'title_en title_hi')
+    .sort('-created_at');
+
+  res.status(200).json({
+    success: true,
+    count: test_results.length,
+    data: test_results
+  });
+});
+
+/**
+ * @desc    Get a single test result by ID
+ * @route   GET /api/v1/test-results/:id
+ * @access  Private
+ */
+exports.get_test_result = asyncHandler(async (req, res) => {
+  const user_id = req.user.id;
+  const test_result_id = req.params.id;
+
+  // Find the test result
+  const test_result = await TestResult.findOne({
+    _id: test_result_id,
+    user_id
+  }).populate('test_id', 'title_en title_hi questions');
+
+  if (!test_result) {
+    return res.status(404).json({
+      success: false,
+      message: 'Test result not found'
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: test_result
+  });
+});
+
+/**
+ * @desc    Get all test results (admin only)
+ * @route   GET /api/v1/test-results/admin
+ * @access  Admin
+ */
+exports.get_all_test_results = asyncHandler(async (req, res) => {
+  // Get all test results
+  const test_results = await TestResult.find()
+    .populate('user_id', 'name email')
+    .populate('test_id', 'title_en title_hi')
+    .sort('-created_at');
+
+  res.status(200).json({
+    success: true,
+    count: test_results.length,
+    data: test_results
+  });
+});
+
+/**
+ * @desc    Delete incomplete test results for a user
+ * @route   DELETE /api/v1/test-results/incomplete
+ * @access  Private
+ */
+exports.delete_incomplete_test_results = asyncHandler(async (req, res) => {
+  const user_id = req.user.id;
+  
+  // Find and delete all incomplete test results for the user
+  const result = await TestResult.deleteMany({
+    user_id,
+    is_completed: false
+  });
+  
+  res.status(200).json({
+    success: true,
+    message: 'Incomplete test results deleted successfully',
+    data: {
+      deleted_count: result.deletedCount
+    }
+  });
+});
