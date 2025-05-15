@@ -169,6 +169,14 @@ exports.complete_test = asyncHandler(async (req, res) => {
   const user_id = req.user.id;
   const test_result_id = req.params.id;
 
+  // Validate ObjectId format to prevent CastError
+  if (!mongoose.Types.ObjectId.isValid(test_result_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid test result ID format'
+    });
+  }
+
   // Find the test result
   const test_result = await TestResult.findOne({
     _id: test_result_id,
@@ -226,6 +234,14 @@ exports.get_user_test_results = asyncHandler(async (req, res) => {
 exports.get_test_result = asyncHandler(async (req, res) => {
   const user_id = req.user.id;
   const test_result_id = req.params.id;
+
+  // Validate ObjectId format to prevent CastError
+  if (!mongoose.Types.ObjectId.isValid(test_result_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid test result ID format'
+    });
+  }
 
   // Find the test result
   const test_result = await TestResult.findOne({
