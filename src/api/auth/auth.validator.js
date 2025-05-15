@@ -66,8 +66,17 @@ const login_validation = [
     .isBoolean().withMessage('is_admin must be a boolean value')
 ];
 
+/**
+ * Validation rules for Google authentication
+ */
+const google_auth_validation = [
+  body('idToken')
+    .notEmpty().withMessage('Google ID token is required')
+];
+
 module.exports = {
   register_validation,
   otp_validation,
-  login_validation
+  login_validation,
+  google_auth_validation
 };
