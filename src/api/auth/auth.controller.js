@@ -263,3 +263,143 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     }
   });
 });
+
+/**
+ * @desc    Authenticate with Google
+ * @route   POST /api/v1/auth/google
+ * @access  Public
+ */
+exports.google_auth = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { idToken } = req.body;
+
+  try {
+    // Verify the Google token
+    const googleAuthService = require('../../../utils/googleAuthService');
+    const google_user_info = await googleAuthService.verify_google_token(idToken);
+    
+    // Check if user already exists with this Google ID
+    let user = await User.findOne({ google_id: google_user_info.google_id });
+    
+    if (user) {
+      // User exists, generate token
+      const token = user.getSignedJwtToken();
+      
+      return res.status(200).json({
+        success: true,
+        message: 'Google authentication successful',
+        token,
+        data: {
+          user: {
+            id: user._id,
+            name: user.name,
+            email: user.email,
+            mobile_number: user.mobile_number,
+            is_verified: user.is_verified,
+            is_admin: user.is_admin,
+            auth_type: user.auth_type
+          }
+        }
+      });
+    }
+    
+    // Check if user exists with the same email
+    user = await User.findOne({ email: google_user_info.email });
+    
+    if (user) {
+      // Update existing user with Google ID
+      user.google_id = google_user_info.google_id;
+      user.auth_type = 'google';
+      
+      // If user wasn't verified before, verify them now
+      if (!user.is_verified) {
+        user.is_verified = true;
+      }
+      
+      // Update profile image if user doesn't have one
+      if (!user.profile_image && google_user_info.profile_image) {
+        user.profile_image = google_user_info.profile_image;
+      }
+      
+      await user.save();
+      
+      // Generate token
+      const token = user.getSignedJwtToken();
+      
+      return res.status(200).json({
+        success: true,
+        message: 'Google authentication successful. Linked with existing account.',
+        token,
+        data: {
+          user: {
+            id: user._id,
+            name: user.name,
+            email: user.email,
+            mobile_number: user.mobile_number,
+            is_verified: user.is_verified,
+            is_admin: user.is_admin,
+            auth_type: user.auth_type
+          }
+        }
+      });
+    }
+    
+    // User doesn't exist, check if we have all required information
+    if (!google_user_info.email || !google_user_info.name) {
+      return res.status(400).json({
+        success: false,
+        message: 'Insufficient information from Google. Email and name are required.'
+      });
+    }
+    
+    // Create a new user with Google information
+    // Generate a placeholder mobile number (will need to be updated by user)
+    const placeholder_mobile = `google_${Date.now()}`;
+    
+    const new_user = await User.create({
+      name: google_user_info.name,
+      email: google_user_info.email,
+      mobile_number: placeholder_mobile,
+      birthdate: new Date(), // Placeholder birthdate
+      google_id: google_user_info.google_id,
+      auth_type: 'google',
+      is_verified: true,
+      profile_image: google_user_info.profile_image || null
+    });
+    
+    // Generate token
+    const token = new_user.getSignedJwtToken();
+    
+    // Return response with token and flag indicating profile completion needed
+    res.status(201).json({
+      success: true,
+      message: 'Google authentication successful. Account created.',
+      token,
+      profile_incomplete: true,
+      data: {
+        user: {
+          id: new_user._id,
+          name: new_user.name,
+          email: new_user.email,
+          mobile_number: new_user.mobile_number,
+          is_verified: new_user.is_verified,
+          is_admin: new_user.is_admin,
+          auth_type: new_user.auth_type
+        }
+      }
+    });
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: `Google authentication failed: ${error.message}`
+    });
+  }
+});

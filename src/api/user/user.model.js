@@ -50,6 +50,16 @@ const UserSchema = new mongoose.Schema({
     type: Number,
     default: 0,
     min: [0, 'Hilop coins cannot be negative']
+  },
+  google_id: {
+    type: String,
+    unique: true,
+    sparse: true
+  },
+  auth_type: {
+    type: String,
+    enum: ['local', 'google'],
+    default: 'local'
   }
 }, {
   timestamps: true
