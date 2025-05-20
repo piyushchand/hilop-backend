@@ -306,3 +306,38 @@ exports.toggle_use_coins = async_handler(async (req, res) => {
     }
   });
 });
+
+/**
+ * @desc    Get cart item count
+ * @route   GET /api/v1/cart/count
+ * @access  Private
+ */
+exports.get_cart_count = async_handler(async (req, res) => {
+  // Find user's cart
+  const cart = await Cart.findOne({ user: req.user.id }).populate({
+    path: 'items.product',
+    select: 'is_active'
+  });
+
+  // If no cart found, return count as 0
+  if (!cart) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        count: 0
+      }
+    });
+  }
+
+  // Filter out items with inactive products
+  const active_items = cart.items.filter(item => 
+    item.product && item.product.is_active
+  );
+
+  res.status(200).json({
+    success: true,
+    data: {
+      count: active_items.length
+    }
+  });
+});

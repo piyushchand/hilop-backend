@@ -10,7 +10,8 @@ const {
   update_cart_item,
   remove_from_cart,
   clear_cart,
-  toggle_use_coins
+  toggle_use_coins,
+  get_cart_count
 } = require('./cart.controller');
 const { protect } = require('../../../middleware/auth');
 
@@ -35,6 +36,9 @@ router.route('/')
       .withMessage('Quantity must be at least 1')
   ], add_to_cart)
   .delete(clear_cart);
+
+router.route('/count')
+  .get(get_cart_count);
 
 router.route('/coins')
   .put([
