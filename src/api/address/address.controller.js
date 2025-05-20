@@ -50,7 +50,7 @@ exports.create_address = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc    Get all addresses for the logged-in user
+ * @desc    Get all addresses for the logged-in user with pagination
  * @route   GET /api/v1/addresses
  * @access  Private
  */
@@ -65,13 +65,32 @@ exports.get_addresses = asyncHandler(async (req, res) => {
     query.user = req.query.user;
   }
 
-  // Get all addresses for the user
-  const addresses = await Address.find(query).sort({ is_default: -1, created_at: -1 });
+  // Pagination parameters
+  const page = parseInt(req.query.page, 10) || 1;
+  const limit = parseInt(req.query.limit, 10) || 10;
+  const skip = (page - 1) * limit;
 
-  // Return response
+  // Get total count for pagination metadata
+  const total_count = await Address.countDocuments(query);
+  
+  // Get paginated addresses for the user
+  const addresses = await Address.find(query)
+    .sort({ is_default: -1, created_at: -1 })
+    .skip(skip)
+    .limit(limit);
+
+  // Return response with pagination metadata
   res.status(200).json({
     success: true,
     count: addresses.length,
+    total_count: total_count,
+    pagination: {
+      current_page: page,
+      total_pages: Math.ceil(total_count / limit),
+      per_page: limit,
+      has_next_page: page * limit < total_count,
+      has_prev_page: page > 1
+    },
     data: addresses
   });
 });
