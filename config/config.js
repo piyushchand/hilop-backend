@@ -42,6 +42,10 @@ const config = {
     google_oauth: {
       client_id: 'test_client_id',
       client_secret: 'test_client_secret'
+    },
+    razorpay: {
+      key_id: 'test_razorpay_key_id',
+      key_secret: 'test_razorpay_key_secret'
     }
   }
 };

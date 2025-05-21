@@ -1,0 +1,313 @@
+/**
+ * Payment Controller
+ * Handles payment operations using Razorpay
+ */
+
+const { razorpayInstance, createOrder } = require('../../../utils/razorpayService');
+const { verify_signature, is_payment_processed } = require('../../../utils/paymentVerification');
+const { handle_razorpay_error, retry_payment_operation } = require('../../../utils/paymentErrorHandler');
+const Payment = require('./payment.model');
+const User = require('../user/user.model');
+const Cart = require('../cart/cart.model');
+const ErrorResponse = require('../../../utils/errorResponse');
+const asyncHandler = require('../../../middleware/async');
+const crypto = require('crypto');
+
+/**
+ * @desc    Create a new Razorpay order
+ * @route   POST /api/v1/payment/create-order
+ * @access  Private
+ */
+exports.create_order = asyncHandler(async (req, res, next) => {
+  const user_id = req.user.id;
+  const { shipping_address_id } = req.body;
+
+  // Get user's cart
+  const cart = await Cart.findOne({ user: user_id }).populate('items.product');
+  
+  if (!cart || cart.items.length === 0) {
+    return next(new ErrorResponse('Your cart is empty', 400));
+  }
+
+  // First calculate total amount in rupees
+  let total_amount_rupees = 0;
+  const cart_items = [];
+
+  for (const item of cart.items) {
+    if (!item.product) {
+      return next(new ErrorResponse('One of the products in your cart is no longer available', 400));
+    }
+
+    const price = item.product.price.final_price || item.product.price.base_price;
+    total_amount_rupees += price * item.quantity;
+    
+    cart_items.push({
+      product: item.product._id,
+      quantity: item.quantity,
+      price: price
+    });
+  }
+
+  // Apply coin discount if enabled (in rupees)
+  let coins_used = 0;
+  if (cart.use_coins) {
+    const user = await User.findById(user_id);
+    // Each coin is worth ₹1
+    const max_usable_coins = Math.min(user.hilop_coins || 0, total_amount_rupees);
+    coins_used = max_usable_coins;
+    total_amount_rupees -= coins_used; // Subtract coins in rupees
+  }
+
+  // Convert final amount from rupees to paise for Razorpay
+  let total_amount_paise = Math.round(total_amount_rupees * 100);
+  
+  // Ensure minimum amount (Razorpay requires at least ₹1 = 100 paise)
+  if (total_amount_paise < 100) {
+    total_amount_paise = 100;
+  }
+
+  // Create a receipt ID
+  const receipt_id = 'rcpt_' + crypto.randomBytes(10).toString('hex');
+
+  // Create order in Razorpay
+  const order_options = {
+    amount: total_amount_paise, // Amount in paise (already rounded)
+    currency: 'INR',
+    receipt: receipt_id,
+    notes: {
+      user_id: user_id.toString(),
+      shipping_address_id: shipping_address_id,
+      coins_used: coins_used.toString()
+    }
+  };
+
+  try {
+    // Use retry mechanism for order creation
+    const razorpay_order = await retry_payment_operation(
+      () => createOrder(order_options),
+      3,  // max attempts
+      1000 // initial delay in ms
+    );
+
+    // Save order details in our database
+    const payment = new Payment({
+      user: user_id,
+      order_id: razorpay_order.id,
+      amount: razorpay_order.amount / 100, // Convert paise to rupees for our DB
+      currency: razorpay_order.currency,
+      receipt_id: receipt_id,
+      notes: order_options.notes,
+      items: cart_items,
+      shipping_address: shipping_address_id,
+      coins_used: coins_used,
+      status: 'created'
+    });
+
+    await payment.save();
+
+    res.status(200).json({
+      success: true,
+      data: {
+        order_id: razorpay_order.id,
+        amount: razorpay_order.amount,
+        currency: razorpay_order.currency,
+        key: razorpayInstance.key_id
+      }
+    });
+  } catch (error) {
+    return next(handle_razorpay_error(error));
+  }
+});
+
+/**
+ * @desc    Verify Razorpay payment
+ * @route   POST /api/v1/payment/verify
+ * @access  Private
+ */
+exports.verify_payment = asyncHandler(async (req, res, next) => {
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    return next(new ErrorResponse('Missing payment verification parameters', 400));
+  }
+
+  try {
+    // Check if payment has already been processed
+    const already_processed = await is_payment_processed(razorpay_payment_id);
+    if (already_processed) {
+      return res.status(200).json({
+        success: true,
+        message: 'Payment already processed',
+        data: {
+          payment_id: razorpay_payment_id
+        }
+      });
+    }
+
+    // Verify signature
+    const is_valid = verify_signature({
+      order_id: razorpay_order_id,
+      payment_id: razorpay_payment_id,
+      signature: razorpay_signature
+    });
+
+    if (!is_valid) {
+      return next(new ErrorResponse('Invalid payment signature', 400));
+    }
+
+    // Update payment record
+    const payment = await Payment.findOne({ order_id: razorpay_order_id });
+    
+    if (!payment) {
+      return next(new ErrorResponse('Payment order not found', 404));
+    }
+
+    // Update payment status
+    payment.status = 'captured';
+    payment.payment_id = razorpay_payment_id;
+    await payment.save();
+
+    // Process post-payment actions
+    await process_successful_payment(payment);
+
+    res.status(200).json({
+      success: true,
+      message: 'Payment verified successfully',
+      data: {
+        payment_id: razorpay_payment_id
+      }
+    });
+  } catch (error) {
+    console.error('Payment verification error:', error);
+    return next(new ErrorResponse('Payment verification failed', 500));
+  }
+});
+
+/**
+ * Process actions after successful payment
+ * @param {Object} payment - Payment document
+ */
+const process_successful_payment = async (payment) => {
+  try {
+    // Deduct used coins from user
+    if (payment.coins_used > 0) {
+      await User.findByIdAndUpdate(
+        payment.user,
+        { $inc: { hilop_coins: -payment.coins_used } }
+      );
+    }
+
+    // Clear user's cart
+    await Cart.findOneAndUpdate(
+      { user: payment.user },
+      { $set: { items: [], use_coins: false } }
+    );
+
+    // Create an order based on the payment
+    const Order = require('../order/order.model');
+    const Address = require('../address/address.model');
+    
+    // Get shipping address
+    const shipping_address = await Address.findById(payment.shipping_address);
+    if (!shipping_address) {
+      console.error('Shipping address not found for payment:', payment._id);
+      return;
+    }
+    
+    // Create order items from payment items
+    const order_items = payment.items.map(item => ({
+      product: item.product,
+      name: item.product.name ? item.product.name.en : 'Product', // Assuming product name is in English
+      quantity: item.quantity,
+      price: item.price,
+      total: item.price * item.quantity
+    }));
+    
+    // Calculate totals
+    const subtotal = payment.amount;
+    const shipping_fee = 0; // Can be calculated based on business logic
+    const tax = 0; // Can be calculated based on business logic
+    const total = payment.amount;
+    
+    // Create order address from shipping address
+    const order_address = {
+      name: shipping_address.name,
+      phone_number: shipping_address.phone_number,
+      address: shipping_address.address,
+      landmark: shipping_address.landmark,
+      city: shipping_address.city,
+      zipcode: shipping_address.zipcode,
+      state: shipping_address.state,
+      country: shipping_address.country
+    };
+    
+    // Create payment object
+    const payment_info = {
+      method: 'razorpay',
+      status: 'completed',
+      razorpay_payment_id: payment.payment_id,
+      razorpay_order_id: payment.order_id
+    };
+    
+    // Create the order
+    const order = new Order({
+      user: payment.user,
+      items: order_items,
+      shipping_address: order_address,
+      payment: payment_info,
+      subtotal: subtotal,
+      shipping_fee: shipping_fee,
+      tax: tax,
+      hilop_coins_used: payment.coins_used,
+      hilop_coins_discount: payment.coins_used, // Each coin is worth ₹1
+      total: total,
+      status: 'processing', // Set initial status
+      notes: payment.notes ? payment.notes.notes : ''
+    });
+    
+    await order.save();
+    console.log(`Order created successfully: ${order.order_number}`);
+    
+  } catch (error) {
+    console.error('Post-payment processing error:', error);
+    // Consider implementing a retry mechanism or manual resolution
+  }
+};
+
+/**
+ * @desc    Get user's payment history
+ * @route   GET /api/v1/payment/history
+ * @access  Private
+ */
+exports.get_payment_history = asyncHandler(async (req, res, next) => {
+  const payments = await Payment.find({ user: req.user.id })
+    .select('order_id payment_id amount currency status createdAt')
+    .sort('-createdAt');
+
+  res.status(200).json({
+    success: true,
+    count: payments.length,
+    data: payments
+  });
+});
+
+/**
+ * @desc    Get payment details
+ * @route   GET /api/v1/payment/:id
+ * @access  Private
+ */
+exports.get_payment_details = asyncHandler(async (req, res, next) => {
+  const payment = await Payment.findOne({
+    _id: req.params.id,
+    user: req.user.id
+  }).populate('items.product shipping_address');
+
+  if (!payment) {
+    return next(new ErrorResponse('Payment not found', 404));
+  }
+
+  res.status(200).json({
+    success: true,
+    data: payment
+  });
+});

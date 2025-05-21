@@ -4,10 +4,14 @@ const morgan = require('morgan');
 const helmet = require('helmet');
 const error_handler = require('../middleware/error');
 const upload_error_handler = require('../middleware/upload_error');
+const raw_body_middleware = require('../middleware/raw_body');
 const config = require('../config/config');
 
 // Create Express app
 const app = express();
+
+// Raw body middleware for webhooks
+app.use(raw_body_middleware);
 
 // Body parser
 app.use(express.json());
