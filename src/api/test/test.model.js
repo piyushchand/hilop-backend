@@ -37,6 +37,10 @@ const QuestionSchema = new mongoose.Schema({
       },
       message: 'At least one answer is required for each question'
     }
+  },
+  is_bmi_question: {
+    type: Boolean,
+    default: false
   }
 });
 

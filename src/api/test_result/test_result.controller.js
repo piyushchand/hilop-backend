@@ -1,6 +1,8 @@
 const { validationResult } = require('express-validator');
 const TestResult = require('./test_result.model');
 const Test = require('../test/test.model');
+const Product = require('../product/product.model');
+const Cart = require('../cart/cart.model');
 const asyncHandler = require('../../../middleware/async');
 const mongoose = require('mongoose');
 
@@ -69,7 +71,7 @@ exports.save_answer = asyncHandler(async (req, res) => {
     });
   }
 
-  const { test_id, question_id, answer_id } = req.body;
+  const { test_id, question_id, answer_id, height, weight } = req.body;
   const user_id = req.user.id;
 
   // Check if test exists
@@ -88,6 +90,23 @@ exports.save_answer = asyncHandler(async (req, res) => {
       success: false,
       message: 'Question not found in this test'
     });
+  }
+
+  // If this is a BMI question, validate height and weight
+  if (question.is_bmi_question) {
+    if (!height || !weight) {
+      return res.status(400).json({
+        success: false,
+        message: 'Height and weight are required for BMI questions'
+      });
+    }
+    
+    if (height <= 0 || weight <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Height and weight must be positive numbers'
+      });
+    }
   }
 
   const answer = question.answers.id(answer_id);
@@ -139,6 +158,18 @@ exports.save_answer = asyncHandler(async (req, res) => {
     test_result.answers.push(new_answer);
   }
 
+  // If this is a BMI question, save height and weight
+  if (question.is_bmi_question) {
+    test_result.bmi_data.height = height;
+    test_result.bmi_data.weight = weight;
+    
+    // Calculate BMI: weight (kg) / (height (m) ^ 2)
+    // Convert height from cm to m
+    const height_in_meters = height / 100;
+    const bmi = weight / (height_in_meters * height_in_meters);
+    test_result.bmi_data.bmi_value = parseFloat(bmi.toFixed(2));
+  }
+
   // Check if all questions have been answered
   if (test_result.answers.length === test.questions.length) {
     test_result.is_completed = true;
@@ -155,7 +186,8 @@ exports.save_answer = asyncHandler(async (req, res) => {
       test_result_id: test_result._id,
       is_completed: test_result.is_completed,
       answers_count: test_result.answers.length,
-      total_questions: test.questions.length
+      total_questions: test.questions.length,
+      bmi_data: test_result.bmi_data
     }
   });
 });
@@ -195,13 +227,82 @@ exports.complete_test = asyncHandler(async (req, res) => {
   test_result.completed_at = Date.now();
   await test_result.save();
 
+  // If BMI data exists, find and add recommended products to cart
+  let recommended_products = [];
+  if (test_result.bmi_data && test_result.bmi_data.bmi_value) {
+    const bmi_value = test_result.bmi_data.bmi_value;
+    
+    // Find products that match the BMI range
+    const products = await Product.find({
+      'bmi_recommendations': { 
+        $elemMatch: { 
+          min: { $lte: bmi_value }, 
+          max: { $gte: bmi_value } 
+        } 
+      },
+      is_active: true
+    });
+    
+    // If we have products with matching BMI ranges, add them to the user's cart
+    if (products.length > 0) {
+      // Get or create user's cart
+      let cart = await Cart.findOne({ user: user_id });
+      if (!cart) {
+        cart = new Cart({ user: user_id, items: [] });
+      }
+      
+      // Process each product and its matching BMI range
+      for (const product of products) {
+        // Find the matching BMI range for this product
+        const matching_range = product.bmi_recommendations.find(
+          range => bmi_value >= range.min && bmi_value <= range.max
+        );
+        
+        if (matching_range) {
+          const product_count = matching_range.count;
+          
+          // Add to recommended products list for response
+          recommended_products.push({
+            _id: product._id,
+            name: product.name,
+            count_added: product_count,
+            bmi_range: {
+              min: matching_range.min,
+              max: matching_range.max
+            }
+          });
+          
+          // Check if product already exists in cart
+          const existing_item_index = cart.items.findIndex(
+            item => item.product.toString() === product._id.toString()
+          );
+          
+          if (existing_item_index !== -1) {
+            // Update quantity if product already in cart
+            cart.items[existing_item_index].quantity += product_count;
+          } else {
+            // Add new product to cart
+            cart.items.push({
+              product: product._id,
+              quantity: product_count
+            });
+          }
+        }
+      }
+      
+      await cart.save();
+    }
+  }
+
   res.status(200).json({
     success: true,
     message: 'Test marked as completed',
     data: {
       test_result_id: test_result._id,
       is_completed: test_result.is_completed,
-      answers_count: test_result.answers.length
+      answers_count: test_result.answers.length,
+      bmi_value: test_result.bmi_data?.bmi_value || null,
+      recommended_products: recommended_products
     }
   });
 });

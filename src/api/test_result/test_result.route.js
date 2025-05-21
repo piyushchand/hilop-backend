@@ -38,7 +38,15 @@ const save_answer_validation = [
     .not().isEmpty()
     .withMessage('Answer ID is required')
     .isMongoId()
-    .withMessage('Invalid Answer ID format')
+    .withMessage('Invalid Answer ID format'),
+  check('height')
+    .optional()
+    .isNumeric()
+    .withMessage('Height must be a number'),
+  check('weight')
+    .optional()
+    .isNumeric()
+    .withMessage('Weight must be a number')
 ];
 
 // Routes

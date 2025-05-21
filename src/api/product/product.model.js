@@ -123,6 +123,27 @@ const ProductSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Test',
     default: null
+  },
+  bmi_recommendations: {
+    type: [{
+      min: {
+        type: Number,
+        required: [true, 'Minimum BMI value is required'],
+        min: 0
+      },
+      max: {
+        type: Number,
+        required: [true, 'Maximum BMI value is required'],
+        min: 0
+      },
+      count: {
+        type: Number,
+        required: [true, 'Product count is required'],
+        min: 1,
+        default: 1
+      }
+    }],
+    default: []
   }
 }, {
   timestamps: true

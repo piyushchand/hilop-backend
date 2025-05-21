@@ -36,6 +36,20 @@ const TestResultSchema = new mongoose.Schema({
       }
     }
   ],
+  bmi_data: {
+    height: {
+      type: Number,
+      default: null
+    },
+    weight: {
+      type: Number,
+      default: null
+    },
+    bmi_value: {
+      type: Number,
+      default: null
+    }
+  },
   is_completed: {
     type: Boolean,
     default: false
