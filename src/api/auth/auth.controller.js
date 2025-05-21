@@ -31,11 +31,17 @@ exports.register = asyncHandler(async (req, res) => {
     $or: [{ email }, { mobile_number: formatted_mobile_number }]
   });
 
-  if (existing_user) {
+  // If user exists and is verified, return error
+  if (existing_user && existing_user.is_verified) {
     return res.status(400).json({
       success: false,
       message: 'User with this email or mobile number already exists'
     });
+  }
+  
+  // If user exists but is not verified, delete the old record
+  if (existing_user && !existing_user.is_verified) {
+    await User.findByIdAndDelete(existing_user._id);
   }
 
   // Create new user
