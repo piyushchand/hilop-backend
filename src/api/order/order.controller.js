@@ -9,6 +9,7 @@ const Cart = require('../cart/cart.model');
 const User = require('../user/user.model');
 const Product = require('../product/product.model');
 const async_handler = require('../../../middleware/async');
+const reminder_service = require('../reminder/reminder.service');
 
 /**
  * @desc    Create a new order
@@ -186,6 +187,15 @@ exports.create_order = async_handler(async (req, res) => {
     // Commit the transaction
     await session.commitTransaction();
     session.endSession();
+    
+    // Create medication reminders for eligible products in the order
+    try {
+      const reminders = await reminder_service.create_reminders_from_order(order, user_id);
+      console.log(`Created ${reminders.length} medication reminders for order ${order.order_number}`);
+    } catch (reminderError) {
+      // Don't fail the order if reminder creation fails, just log the error
+      console.error('Error creating medication reminders:', reminderError);
+    }
 
     res.status(201).json({
       success: true,

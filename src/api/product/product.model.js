@@ -119,6 +119,49 @@ const ProductSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Medication timing fields
+  take_in_morning: {
+    type: Boolean,
+    default: false
+  },
+  default_morning_time: {
+    type: String,
+    default: "08:00",  // 8:00 AM in 24-hour format
+    validate: {
+      validator: function(v) {
+        return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+      },
+      message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
+    }
+  },
+  take_in_afternoon: {
+    type: Boolean,
+    default: false
+  },
+  default_afternoon_time: {
+    type: String,
+    default: "13:00",  // 1:00 PM in 24-hour format
+    validate: {
+      validator: function(v) {
+        return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+      },
+      message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
+    }
+  },
+  take_in_night: {
+    type: Boolean,
+    default: false
+  },
+  default_night_time: {
+    type: String,
+    default: "20:00",  // 8:00 PM in 24-hour format
+    validate: {
+      validator: function(v) {
+        return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+      },
+      message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
+    }
+  },
   test_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Test',
