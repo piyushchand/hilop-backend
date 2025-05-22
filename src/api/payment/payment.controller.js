@@ -249,9 +249,17 @@ const process_successful_payment = async (payment) => {
       razorpay_order_id: payment.order_id
     };
     
-    // Create the order
+    // Generate a unique order number manually
+    const date = new Date();
+    const year = date.getFullYear().toString().substr(-2);
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const count = await Order.countDocuments() + 1;
+    const order_number = `HIL-${year}${month}-${count.toString().padStart(5, '0')}`;
+    
+    // Create the order with the generated order number
     const order = new Order({
       user: payment.user,
+      order_number: order_number, // Add the order number explicitly
       items: order_items,
       shipping_address: order_address,
       payment: payment_info,
