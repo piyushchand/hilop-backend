@@ -10,6 +10,7 @@ const User = require('../user/user.model');
 const Product = require('../product/product.model');
 const async_handler = require('../../../middleware/async');
 const reminder_service = require('../reminder/reminder.service');
+const coin_service = require('../coin/coin_service');
 
 /**
  * @desc    Create a new order
@@ -105,16 +106,17 @@ exports.create_order = async_handler(async (req, res) => {
     const tax = 0; // Can be calculated based on business logic
     let total = subtotal + shipping_fee + tax;
     
-    // Apply Hilop coins discount if enabled
-    let hilop_coins_used = 0;
-    let hilop_coins_discount = 0;
+    // Apply Hilop coins discount if enabled using the new coin range system
+    let coin_discount_result = await coin_service.calculate_coin_discount(
+      user_id,
+      total,
+      cart.use_coins
+    );
     
-    if (cart.use_coins && user.hilop_coins > 0) {
-      // Each coin is worth ₹1
-      hilop_coins_used = Math.min(user.hilop_coins, Math.floor(total));
-      hilop_coins_discount = hilop_coins_used;
-      total -= hilop_coins_discount;
-    }
+    const hilop_coins_used = coin_discount_result.coins_used;
+    const hilop_coins_discount = coin_discount_result.discount_amount;
+    const coin_discount_percentage = coin_discount_result.discount_percentage;
+    total -= hilop_coins_discount;
 
     // Apply coupon discount if available
     let coupon = null;
@@ -165,6 +167,7 @@ exports.create_order = async_handler(async (req, res) => {
       tax,
       hilop_coins_used,
       hilop_coins_discount,
+      coin_discount_percentage,
       coupon,
       total,
       notes

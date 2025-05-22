@@ -8,9 +8,7 @@ const User = require('../user/user.model');
 const Product = require('../product/product.model');
 const async_handler = require('../../../middleware/async');
 const mongoose = require('mongoose');
-
-// Value of each Hilop coin in rupees
-const COIN_VALUE = 1; // 1 coin = ₹1 discount
+const coin_service = require('../coin/coin_service');
 
 /**
  * @desc    Get user's cart with product details
@@ -59,15 +57,16 @@ exports.get_cart = async_handler(async (req, res) => {
     };
   }).filter(item => item !== null);
 
-  // Calculate discount from coins if enabled
-  let coin_discount = 0;
-  let coins_used = 0;
+  // Calculate discount from coins if enabled using the new coin range system
+  let coin_discount_result = await coin_service.calculate_coin_discount(
+    req.user.id,
+    subtotal,
+    cart.use_coins
+  );
   
-  if (cart.use_coins && available_coins > 0) {
-    // Limit coin usage to the subtotal (can't have negative total)
-    coins_used = Math.min(available_coins, Math.floor(subtotal / COIN_VALUE));
-    coin_discount = coins_used * COIN_VALUE;
-  }
+  const coins_used = coin_discount_result.coins_used;
+  const coin_discount = coin_discount_result.discount_amount;
+  const discount_percentage = coin_discount_result.discount_percentage;
 
   // Calculate final total
   const total_price = Math.max(0, subtotal - coin_discount);
@@ -81,6 +80,7 @@ exports.get_cart = async_handler(async (req, res) => {
       use_coins: cart.use_coins,
       coins_used: coins_used,
       coin_discount: coin_discount,
+      discount_percentage: discount_percentage,
       total_price: total_price,
       item_count: cart_items.length
     }

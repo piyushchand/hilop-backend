@@ -168,6 +168,12 @@ const OrderSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Hilop coins discount cannot be negative']
   },
+  coin_discount_percentage: {
+    type: Number,
+    default: 0,
+    min: [0, 'Coin discount percentage cannot be negative'],
+    max: [100, 'Coin discount percentage cannot exceed 100']
+  },
   coupon: {
     type: OrderCouponSchema
   },
