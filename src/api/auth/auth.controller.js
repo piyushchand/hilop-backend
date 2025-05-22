@@ -220,7 +220,7 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     });
   }
 
-  const { user_id, otp, is_email_otp } = req.body;
+  const { user_id, otp, fcm_token } = req.body;
 
   // Find user by ID
   const user = await User.findById(user_id);
@@ -231,14 +231,16 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     });
   }
 
+  // Determine verification method based on request data
+  const is_email_otp = req.body.is_email_otp === true;
+  
   let verification_result;
-
-  // Verify OTP based on the method used
+  
   if (is_email_otp) {
     // Verify email OTP
     verification_result = await emailService.verify_email_otp(user.email, otp);
   } else {
-    // Verify SMS OTP using Twilio Verify
+    // Verify SMS OTP
     verification_result = await smsService.verifyOTP(user.mobile_number, otp);
   }
   
@@ -247,6 +249,12 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
       success: false,
       message: verification_result.message
     });
+  }
+
+  // Update FCM token if provided
+  if (fcm_token) {
+    user.fcm_token = fcm_token;
+    await user.save();
   }
 
   // Generate JWT token
@@ -285,7 +293,7 @@ exports.google_auth = asyncHandler(async (req, res) => {
     });
   }
 
-  const { idToken } = req.body;
+  const { idToken, fcm_token } = req.body;
 
   try {
     // Verify the Google token
@@ -296,6 +304,12 @@ exports.google_auth = asyncHandler(async (req, res) => {
     let user = await User.findOne({ google_id: google_user_info.google_id });
     
     if (user) {
+      // Update FCM token if provided
+      if (fcm_token) {
+        user.fcm_token = fcm_token;
+        await user.save();
+      }
+      
       // User exists, generate token
       const token = user.getSignedJwtToken();
       
@@ -333,6 +347,11 @@ exports.google_auth = asyncHandler(async (req, res) => {
       // Update profile image if user doesn't have one
       if (!user.profile_image && google_user_info.profile_image) {
         user.profile_image = google_user_info.profile_image;
+      }
+      
+      // Update FCM token if provided
+      if (fcm_token) {
+        user.fcm_token = fcm_token;
       }
       
       await user.save();
@@ -380,6 +399,12 @@ exports.google_auth = asyncHandler(async (req, res) => {
       is_verified: true,
       profile_image: google_user_info.profile_image || null
     });
+    
+    // Update FCM token if provided
+    if (fcm_token) {
+      new_user.fcm_token = fcm_token;
+      await new_user.save();
+    }
     
     // Generate token
     const token = new_user.getSignedJwtToken();
