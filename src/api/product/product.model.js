@@ -98,6 +98,10 @@ const ProductSchema = new mongoose.Schema({
     default: []
   },
   how_it_works: TranslatedString,
+  dosage_instruction: {
+    type: TranslatedString,
+    default: () => ({ en: '', hi: '' })
+  },
   price: {
     type: PriceSchema,
     required: [true, 'Price information is required']
