@@ -227,71 +227,73 @@ exports.complete_test = asyncHandler(async (req, res) => {
   test_result.completed_at = Date.now();
   await test_result.save();
 
-  // If BMI data exists, find and add recommended products to cart
+  // Find and add recommended products to cart
   let recommended_products = [];
+  let bmi_value = null;
+  
+  // Get BMI value if available (will be used for BMI-based recommendations if applicable)
   if (test_result.bmi_data && test_result.bmi_data.bmi_value) {
-    const bmi_value = test_result.bmi_data.bmi_value;
-    
-    // Find products that match the BMI range
-    const products = await Product.find({
-      'bmi_recommendations': { 
-        $elemMatch: { 
-          min: { $lte: bmi_value }, 
-          max: { $gte: bmi_value } 
-        } 
-      },
-      is_active: true
-    });
+    bmi_value = test_result.bmi_data.bmi_value;
+  }
+  
+  // Find products associated with this test
+  const test_specific_products = await Product.find({
+    test_id: test_result.test_id,
+    is_active: true
+  });
     
     // If we have products with matching BMI ranges, add them to the user's cart
-    if (products.length > 0) {
-      // Get or create user's cart
-      let cart = await Cart.findOne({ user: user_id });
-      if (!cart) {
-        cart = new Cart({ user: user_id, items: [] });
-      }
+  if (test_specific_products.length > 0) {
+    // Get or create user's cart
+    let cart = await Cart.findOne({ user: user_id });
+    if (!cart) {
+      cart = new Cart({ user: user_id, items: [] });
+    }
+    
+    // Process each product
+    for (const product of test_specific_products) {
+      let product_count = 1; // Default quantity
+      let recommendation_type = 'test_specific';
       
-      // Process each product and its matching BMI range
-      for (const product of products) {
-        // Find the matching BMI range for this product
+      // If product has BMI recommendations and we have BMI data, check for matches
+      if (bmi_value && product.bmi_recommendations && product.bmi_recommendations.length > 0) {
         const matching_range = product.bmi_recommendations.find(
           range => bmi_value >= range.min && bmi_value <= range.max
         );
         
         if (matching_range) {
-          const product_count = matching_range.count;
-          
-          // Add to recommended products list for response
-          recommended_products.push({
-            _id: product._id,
-            name: product.name,
-            count_added: product_count,
-            bmi_range: {
-              min: matching_range.min,
-              max: matching_range.max
-            }
-          });
-          
-          // Check if product already exists in cart
-          const existing_item_index = cart.items.findIndex(
-            item => item.product.toString() === product._id.toString()
-          );
-          
-          if (existing_item_index !== -1) {
-            // Update quantity if product already in cart
-            cart.items[existing_item_index].quantity += product_count;
-          } else {
-            // Add new product to cart
-            cart.items.push({
-              product: product._id,
-              quantity: product_count
-            });
-          }
+          product_count = matching_range.count;
+          recommendation_type = 'bmi_based';
         }
       }
       
-      await cart.save();
+      // Add to recommended products list for response
+      recommended_products.push({
+        _id: product._id,
+        name: product.name,
+        count_added: product_count,
+        recommendation_type: recommendation_type
+      });
+      
+      // Check if product already exists in cart
+      const existing_item_index = cart.items.findIndex(
+        item => item.product.toString() === product._id.toString()
+      );
+      
+      if (existing_item_index !== -1) {
+        // Update quantity if product already in cart
+        cart.items[existing_item_index].quantity += product_count;
+      } else {
+        // Add new product to cart
+        cart.items.push({
+          product: product._id,
+          quantity: product_count
+        });
+      }
     }
+    
+    // Save the cart with the new items
+    await cart.save();
   }
 
   res.status(200).json({
