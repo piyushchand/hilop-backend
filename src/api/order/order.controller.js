@@ -11,6 +11,7 @@ const Product = require('../product/product.model');
 const async_handler = require('../../../middleware/async');
 const reminder_service = require('../reminder/reminder.service');
 const coin_service = require('../coin/coin_service');
+const { generateInvoice } = require('../../../utils/invoiceGenerator');
 
 /**
  * @desc    Create a new order
@@ -477,4 +478,59 @@ exports.update_order_status = async_handler(async (req, res) => {
       status: order.status
     }
   });
+});
+
+/**
+ * @desc    Download order invoice
+ * @route   GET /api/v1/orders/:id/invoice
+ * @access  Private
+ */
+exports.download_invoice = async_handler(async (req, res) => {
+  const order_id = req.params.id;
+  const user_id = req.user.id;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  // Find order with populated items
+  const order = await Order.findById(order_id);
+
+  if (!order) {
+    return res.status(404).json({
+      success: false,
+      message: 'Order not found'
+    });
+  }
+
+  // Check if the order belongs to the user or if the user is an admin
+  if (order.user.toString() !== user_id && !req.user.is_admin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Not authorized to access this order'
+    });
+  }
+
+  // Set response headers for PDF download
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="invoice-${order.order_number}.pdf"`);
+
+  try {
+    // Generate the invoice and pipe it directly to the response
+    await generateInvoice(order, res);
+  } catch (error) {
+    console.error('Invoice generation error:', error);
+    // If headers haven't been sent yet, send an error response
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: 'Error generating invoice',
+        error: error.message
+      });
+    }
+  }
 });

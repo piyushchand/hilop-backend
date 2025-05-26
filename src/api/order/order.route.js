@@ -16,6 +16,7 @@ const { protect, authorize } = require('../../../middleware/auth');
 router.post('/', protect, create_order_validation, order_controller.create_order);
 router.get('/', protect, order_controller.get_orders);
 router.get('/:id', protect, order_controller.get_order);
+router.get('/:id/invoice', protect, order_controller.download_invoice);
 router.put('/:id/cancel', protect, cancel_order_validation, order_controller.cancel_order);
 
 // Admin routes (protected and require admin role)
