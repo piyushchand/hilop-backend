@@ -20,6 +20,7 @@ const order_routes = require('./order/order.route');
 const trending_product_routes = require('./trending_product/trending_product.route');
 const payment_routes = require('./payment/payment.route');
 const reminder_routes = require('./reminder/reminder.route');
+const prescription_routes = require('./prescription/prescription.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -36,6 +37,7 @@ router.use('/orders', order_routes);
 router.use('/trending-products', trending_product_routes);
 router.use('/payment', payment_routes);
 router.use('/reminders', reminder_routes);
+router.use('/prescriptions', prescription_routes);
 
 // Health check route
 router.get('/health', (req, res) => {
