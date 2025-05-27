@@ -334,10 +334,15 @@ exports.get_cart_count = async_handler(async (req, res) => {
     item.product && item.product.is_active
   );
 
+  // Calculate total quantity of all items in cart
+  const total_quantity = active_items.reduce((total, item) => {
+    return total + item.quantity;
+  }, 0);
+
   res.status(200).json({
     success: true,
     data: {
-      count: active_items.length
+      count: total_quantity
     }
   });
 });
