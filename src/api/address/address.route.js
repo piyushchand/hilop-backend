@@ -5,7 +5,8 @@ const {
   get_addresses, 
   get_address, 
   update_address, 
-  delete_address 
+  delete_address,
+  verify_address 
 } = require('./address.controller');
 const { protect, authorize } = require('../../../middleware/auth');
 
@@ -63,6 +64,9 @@ router.use(protect);
 router.route('/')
   .get(get_addresses)
   .post(address_validation, create_address);
+
+router.route('/verify/:id')
+  .get(verify_address);
 
 router.route('/:id')
   .get(get_address)

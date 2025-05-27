@@ -123,6 +123,10 @@ const ProductSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  supports_progress_tracking: {
+    type: Boolean,
+    default: false
+  },
   // Medication timing fields
   take_in_morning: {
     type: Boolean,

@@ -206,6 +206,7 @@ const process_successful_payment = async (payment) => {
     // Create an order based on the payment
     const Order = require('../order/order.model');
     const Address = require('../address/address.model');
+    const { create_order } = require('../../../utils/delhiveryService');
     
     // Get shipping address
     const shipping_address = await Address.findById(payment.shipping_address);
@@ -275,6 +276,94 @@ const process_successful_payment = async (payment) => {
     
     await order.save();
     console.log(`Order created successfully: ${order.order_number}`);
+    
+    // Create delivery order with Delhivery
+    try {
+      // First verify the address with Delhivery
+      const { verify_address } = require('../../../utils/delhiveryService');
+      
+      // Prepare address data for verification
+      const addressData = {
+        name: shipping_address.name,
+        phone_number: shipping_address.phone_number,
+        address: shipping_address.address,
+        landmark: shipping_address.landmark || '',
+        city: shipping_address.city,
+        zipcode: shipping_address.zipcode,
+        state: shipping_address.state,
+        country: shipping_address.country
+      };
+      
+      // Verify address with Delhivery
+      const verification_result = await verify_address(addressData);
+      
+      if (!verification_result.is_verified) {
+        console.error(`Address verification failed for order ${order.order_number}:`, verification_result.message);
+        // Update order status to indicate address verification issue
+        await Order.findByIdAndUpdate(order._id, { 
+          status: 'processing',
+          admin_notes: `Address verification failed: ${verification_result.message}. Manual intervention required.`
+        });
+        return;
+      }
+      
+      // Prepare product description
+      const product_description = order.items.map(item => 
+        `${item.name} x ${item.quantity}`
+      ).join(', ');
+      
+      // Calculate total weight (assuming 0.5kg per item as default)
+      const total_weight = order.items.reduce((sum, item) => sum + (item.quantity * 0.5), 0);
+      
+      // Prepare data for Delhivery order creation
+      const delhiveryOrderData = {
+        customer_name: shipping_address.name,
+        customer_phone: shipping_address.phone_number,
+        delivery_address: `${shipping_address.address}, ${shipping_address.landmark ? shipping_address.landmark + ', ' : ''}${shipping_address.city}, ${shipping_address.state}, ${shipping_address.country}`,
+        delivery_pincode: shipping_address.zipcode,
+        order_id: order.order_number,
+        payment_method: order.payment.method === 'cod' ? 'COD' : 'Prepaid',
+        total_amount: order.total.toString(),
+        product_description: product_description,
+        package_weight: total_weight.toString(),
+        package_dimensions: {
+          length: '10', // Default values, can be customized based on products
+          width: '10',
+          height: '10'
+        }
+      };
+      
+      // Create delivery order with Delhivery
+      const delhivery_response = await create_order(delhiveryOrderData);
+      
+      if (delhivery_response && delhivery_response.success) {
+        // Extract waybill and tracking information
+        const waybill = delhivery_response.packages[0].waybill;
+        
+        // Update order with tracking information
+        await Order.findByIdAndUpdate(order._id, {
+          tracking_number: waybill,
+          status: 'processing',
+          admin_notes: `Delhivery order created successfully. Waybill: ${waybill}`
+        });
+        
+        console.log(`Delivery order created successfully for order ${order.order_number}. Waybill: ${waybill}`);
+      } else {
+        console.error(`Failed to create delivery order for order ${order.order_number}:`, delhivery_response);
+        // Update order to indicate delivery order creation issue
+        await Order.findByIdAndUpdate(order._id, {
+          status: 'processing',
+          admin_notes: 'Failed to create delivery order with Delhivery. Manual intervention required.'
+        });
+      }
+    } catch (delhiveryError) {
+      console.error(`Error creating delivery order for order ${order.order_number}:`, delhiveryError);
+      // Update order to indicate delivery order creation issue
+      await Order.findByIdAndUpdate(order._id, {
+        status: 'processing',
+        admin_notes: `Error creating delivery order: ${delhiveryError.message}. Manual intervention required.`
+      });
+    }
     
   } catch (error) {
     console.error('Post-payment processing error:', error);

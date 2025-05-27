@@ -1,6 +1,7 @@
 const { validationResult } = require('express-validator');
 const Address = require('./address.model');
 const asyncHandler = require('../../../middleware/async');
+const { verify_address: verify_address_service } = require('../../../utils/delhiveryService');
 
 /**
  * @desc    Create a new address
@@ -235,4 +236,74 @@ exports.delete_address = asyncHandler(async (req, res) => {
     message: 'Address deleted successfully',
     data: {}
   });
+});
+
+/**
+ * @desc    Verify an address for delivery
+ * @route   POST /api/v1/addresses/verify/:id
+ * @access  Private
+ */
+exports.verify_address = asyncHandler(async (req, res) => {
+  // Find address by ID
+  const address = await Address.findById(req.params.id);
+
+  // Check if address exists
+  if (!address) {
+    return res.status(404).json({
+      success: false,
+      message: 'Address not found'
+    });
+  }
+
+  // Check if user is authorized to verify this address
+  if (address.user.toString() !== req.user.id && !req.user.is_admin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Not authorized to verify this address'
+    });
+  }
+
+  try {
+    // Verify address with Delhivery service
+    const verification_result = await verify_address_service({
+      name: address.name,
+      phone_number: address.phone_number,
+      address: address.address,
+      landmark: address.landmark,
+      city: address.city,
+      zipcode: address.zipcode,
+      state: address.state,
+      country: address.country
+    });
+    
+    // Return response
+    if (verification_result.is_verified) {
+      res.status(200).json({
+        success: true,
+        message: verification_result.message,
+        data: {
+          is_verified: true,
+          address_id: address._id,
+          estimated_delivery_days: verification_result.estimated_delivery_days,
+          is_cash_on_delivery_available: verification_result.is_cash_on_delivery_available,
+          formatted_address: verification_result.formatted_address
+        }
+      });
+    } else {
+      res.status(400).json({
+        success: false,
+        message: verification_result.message,
+        data: {
+          is_verified: false,
+          address_id: address._id
+        }
+      });
+    }
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Error verifying address',
+      error: error.message
+    });
+  }
 });

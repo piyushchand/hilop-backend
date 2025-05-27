@@ -13,6 +13,14 @@ const brandConfig = {
   phone: '+91 1234-567890',
   website: 'https://www.hilop.com',
   
+  // Doctor information for prescriptions
+  doctor: {
+    name: 'Dr. Shabdeep Sharma',
+    degree: 'B.H.M.S.',
+    registration_number: '4107(A)',
+    signature_image: 'https://hilop-s3-bucket.s3.ap-south-1.amazonaws.com/brand/dr-signature.PNG'
+  },
+  
   // Address information
   address: {
     line1: '123 Health Street',
@@ -32,7 +40,7 @@ const brandConfig = {
   
   // Logo and branding
   logo: {
-    url: 'https://hilop-s3-bucket.s3.ap-south-1.amazonaws.com/brand/logo.png', // Replace with actual logo URL
+    url: 'https://hilop-s3-bucket.s3.ap-south-1.amazonaws.com/brand/logo.png',
     width: 150,
     height: 50
   },
