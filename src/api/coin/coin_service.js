@@ -50,11 +50,12 @@ exports.calculate_coin_discount = async (user_id, cart_total, use_coins) => {
   
   // Calculate discount
   const discount_percentage = coin_range.discount_percentage;
-  const discount_amount = (cart_total * discount_percentage) / 100;
+  // Round off discount amount to avoid decimal values
+  const discount_amount = Math.floor((cart_total * discount_percentage) / 100);
   
-  // Calculate coins to be used
-  // We use coins equal to the discount amount (1 coin = ₹1)
-  const coins_used = Math.min(user.hilop_coins, Math.floor(discount_amount));
+  // Use all available coins for the discount
+  // The maximum discount is still limited by the percentage from the coin range
+  const coins_used = user.hilop_coins;
   
   return {
     coins_used,
