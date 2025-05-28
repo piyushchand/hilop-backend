@@ -96,6 +96,8 @@ exports.create_order = async_handler(async (req, res) => {
       order_items.push({
         product: product._id,
         name: product.name.en,
+        // Get the first image from the product images array or empty string if no images
+        image: product.images && product.images.length > 0 ? product.images[0] : '',
         quantity: item.quantity,
         price: item_price,
         total: item_total
@@ -244,7 +246,26 @@ exports.get_orders = async_handler(async (req, res) => {
   
   // Filter by status if provided
   if (req.query.status) {
-    query_obj.status = req.query.status;
+    // Handle special case for 'ongoing' status (includes pending, processing, shipped)
+    if (req.query.status === 'ongoing') {
+      query_obj.status = { $in: ['pending', 'processing', 'shipped'] };
+    } else {
+      // Handle direct status filters (delivered, cancelled, etc.)
+      query_obj.status = req.query.status;
+    }
+  }
+  
+  // Search by product name or order number if search query is provided
+  if (req.query.search) {
+    const search_query = req.query.search.trim();
+    
+    // Create an OR query for product name and order number
+    query_obj.$or = [
+      // Search by order number (case-insensitive partial match)
+      { order_number: { $regex: search_query, $options: 'i' } },
+      // Search by product name (case-insensitive partial match)
+      { 'items.name': { $regex: search_query, $options: 'i' } }
+    ];
   }
   
   // Get total count for pagination info
@@ -252,7 +273,7 @@ exports.get_orders = async_handler(async (req, res) => {
   
   // Get orders with pagination
   const orders = await Order.find(query_obj)
-    .select('order_number items.name items.quantity total status payment.status createdAt')
+    .select('order_number items.name items.quantity items.image total status payment.status createdAt')
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);

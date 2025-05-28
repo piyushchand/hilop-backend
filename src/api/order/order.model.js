@@ -15,6 +15,10 @@ const OrderItemSchema = new mongoose.Schema({
     type: String,
     required: [true, 'Product name is required']
   },
+  image: {
+    type: String,
+    default: ''
+  },
   quantity: {
     type: Number,
     required: [true, 'Quantity is required'],
