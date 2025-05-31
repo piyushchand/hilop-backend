@@ -206,6 +206,10 @@ const process_successful_payment = async (payment) => {
     // Create an order based on the payment
     const Order = require('../order/order.model');
     const Address = require('../address/address.model');
+    const Product = require('../product/product.model');
+    const DosageCheckin = require('../dosage/dosage_checkin.model');
+    const Prescription = require('../prescription/prescription.model');
+    const User = require('../user/user.model');
     const { create_order } = require('../../../utils/delhiveryService');
     
     // Get shipping address
@@ -276,6 +280,127 @@ const process_successful_payment = async (payment) => {
     
     await order.save();
     console.log(`Order created successfully: ${order.order_number}`);
+    
+    // Create prescription for products that require it
+    try {
+      // Get all products in the order
+      const order_product_ids = order.items.map(item => item.product);
+      const order_products = await Product.find({ _id: { $in: order_product_ids } });
+      
+      // Filter products that require prescription
+      const prescription_products = order_products.filter(product => 
+        product.prescription === true
+      );
+      
+      // If there are prescription products, create a prescription
+      if (prescription_products.length > 0) {
+        console.log(`Creating prescription for order: ${order.order_number}`);
+        
+        // Get user information
+        const user = await User.findById(payment.user);
+        
+        // Create prescription items
+        const prescription_items = prescription_products.map(product => {
+          // Find the corresponding order item
+          const order_item = order.items.find(item => 
+            item.product.toString() === product._id.toString()
+          );
+          
+          return {
+            product: product._id,
+            name: order_item.name,
+            dosage_instruction: product.dosage_instruction || { en: '', hi: '' },
+            take_in_morning: product.take_in_morning || false,
+            morning_time: product.default_morning_time || "08:00",
+            take_in_afternoon: product.take_in_afternoon || false,
+            afternoon_time: product.default_afternoon_time || "13:00",
+            take_in_night: product.take_in_night || false,
+            night_time: product.default_night_time || "20:00"
+          };
+        });
+        
+        // Create the prescription
+        await Prescription.create({
+          user: user._id,
+          order: order._id,
+          order_number: order.order_number,
+          order_date: order.createdAt,
+          items: prescription_items
+        });
+        
+        console.log(`Prescription created successfully for order: ${order.order_number}`);
+      }
+    } catch (error) {
+      console.error('Error creating prescription:', error);
+    }
+    
+    // Initialize dosage tracking for eligible products
+    try {
+      // Get all products in the order
+      const product_ids = order.items.map(item => item.product);
+      const products = await Product.find({ _id: { $in: product_ids } });
+      
+      // Filter products that support dosage reminders
+      const dosage_products = products.filter(product => 
+        product.enable_dosage_reminders === true
+      );
+      
+      // Initialize dosage tracking for each eligible product
+      for (const product of dosage_products) {
+        console.log(`Initializing dosage tracking for product: ${product._id}`);
+        
+        // Create initial check-ins for today and tomorrow
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        
+        const check_ins = [];
+        
+        // Add check-ins for today and tomorrow based on product settings
+        [today, tomorrow].forEach(date => {
+          if (product.take_in_morning) {
+            check_ins.push({
+              date: new Date(date),
+              time_of_day: 'morning',
+              checked_in: false
+            });
+          }
+          
+          if (product.take_in_afternoon) {
+            check_ins.push({
+              date: new Date(date),
+              time_of_day: 'afternoon',
+              checked_in: false
+            });
+          }
+          
+          if (product.take_in_night) {
+            check_ins.push({
+              date: new Date(date),
+              time_of_day: 'night',
+              checked_in: false
+            });
+          }
+        });
+        
+        // Create new dosage tracking
+        const dosage_tracking = new DosageCheckin({
+          user: payment.user,
+          product: product._id,
+          order: order._id,
+          start_date: today,
+          check_ins: check_ins
+        });
+        
+        await dosage_tracking.save();
+        console.log(`Dosage tracking initialized for product ${product._id} in order ${order.order_number}`);
+      }
+    } catch (dosageError) {
+      console.error(`Error initializing dosage tracking for order ${order.order_number}:`, dosageError);
+      // Non-critical error, continue with order processing
+    }
     
     // Create delivery order with Delhivery
     try {
