@@ -153,6 +153,10 @@ const create_product_validation = [
   body('prescription')
     .optional()
     .isBoolean().withMessage('Prescription must be a boolean'),
+    
+  body('duration_days')
+    .optional()
+    .isInt({ min: 1 }).withMessage('Duration must be a positive integer'),
   
   ...price_validation,
   ...faq_validation,
@@ -265,6 +269,10 @@ const update_product_validation = [
   body('prescription')
     .optional()
     .isBoolean().withMessage('Prescription must be a boolean'),
+    
+  body('duration_days')
+    .optional()
+    .isInt({ min: 1 }).withMessage('Duration must be a positive integer'),
   
   body('price')
     .optional()

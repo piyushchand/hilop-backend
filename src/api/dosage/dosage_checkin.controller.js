@@ -9,6 +9,7 @@ const DosageCheckin = require('./dosage_checkin.model');
 const Product = require('../product/product.model');
 const Order = require('../order/order.model');
 const User = require('../user/user.model');
+const firebase = require('../../../config/firebase');
 
 /**
  * @desc    Initialize dosage tracking for a product from an order
@@ -62,63 +63,82 @@ exports.initialize_dosage_tracking = async_handler(async (req, res) => {
     });
   }
   
-  // Check if tracking already exists
-  const existing_tracking = await DosageCheckin.findOne({
-    user: req.user.id,
-    product: product_id,
-    order: order_id
+  // Find or create dosage tracking for this user
+  let dosage_tracking = await DosageCheckin.findOne({
+    user: req.user.id
   });
   
-  if (existing_tracking) {
-    return res.status(400).json({
-      success: false,
-      message: 'Dosage tracking already initialized for this product and order'
-    });
-  }
-  
-  // Create initial check-ins for today and tomorrow
+  // Create today and tomorrow dates for check-ins
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
   
-  const check_ins = [];
+  // Check if this product is already being tracked
+  if (dosage_tracking) {
+    // Check if this product-order combination already exists
+    const existing_product = dosage_tracking.products.find(
+      p => p.product.toString() === product_id && p.order.toString() === order_id
+    );
+    
+    if (existing_product) {
+      return res.status(400).json({
+        success: false,
+        message: 'Dosage tracking already initialized for this product and order'
+      });
+    }
+    
+    // Add new product to existing tracking
+    dosage_tracking.products.push({
+      product: product_id,
+      order: order_id,
+      start_date: today,
+      is_active: true
+    });
+  } else {
+    // Create new dosage tracking object for user
+    dosage_tracking = new DosageCheckin({
+      user: req.user.id,
+      products: [{
+        product: product_id,
+        order: order_id,
+        start_date: today,
+        is_active: true
+      }],
+      check_ins: [],
+      is_active: true
+    });
+  }
   
   // Add check-ins for today and tomorrow based on product settings
   [today, tomorrow].forEach(date => {
     if (product.take_in_morning) {
-      check_ins.push({
+      dosage_tracking.check_ins.push({
         date: new Date(date),
         time_of_day: 'morning',
+        product: product_id,
         checked_in: false
       });
     }
     
     if (product.take_in_afternoon) {
-      check_ins.push({
+      dosage_tracking.check_ins.push({
         date: new Date(date),
         time_of_day: 'afternoon',
+        product: product_id,
         checked_in: false
       });
     }
     
     if (product.take_in_night) {
-      check_ins.push({
+      dosage_tracking.check_ins.push({
         date: new Date(date),
         time_of_day: 'night',
+        product: product_id,
         checked_in: false
       });
     }
-  });
-  
-  // Create new dosage tracking
-  const dosage_tracking = new DosageCheckin({
-    user: req.user.id,
-    product: product_id,
-    order: order_id,
-    start_date: today,
-    check_ins: check_ins
   });
   
   await dosage_tracking.save();
@@ -131,50 +151,113 @@ exports.initialize_dosage_tracking = async_handler(async (req, res) => {
 });
 
 /**
- * @desc    Get user's active dosage tracking records
+ * @desc    Get user's active dosage tracking record with all products
  * @route   GET /api/v1/dosage
  * @access  Private
  */
 exports.get_dosage_tracking = async_handler(async (req, res) => {
-  const dosage_tracking = await DosageCheckin.find({
+  const dosage_tracking = await DosageCheckin.findOne({
     user: req.user.id,
     is_active: true
   }).populate({
-    path: 'product',
+    path: 'products.product',
     select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night default_morning_time default_afternoon_time default_night_time'
   });
   
+  if (!dosage_tracking) {
+    return res.status(200).json({
+      success: true,
+      data: null
+    });
+  }
+  
+  // Organize check-ins by product for easier frontend processing
+  const products_with_checkins = dosage_tracking.products
+    .filter(p => p.is_active)
+    .map(p => {
+      const product_checkins = dosage_tracking.check_ins.filter(
+        c => c.product.toString() === p.product._id.toString()
+      );
+      
+      return {
+        product: p.product,
+        product_id: p.product._id,
+        order_id: p.order,
+        start_date: p.start_date,
+        is_active: p.is_active,
+        check_ins: product_checkins
+      };
+    });
+  
   res.status(200).json({
     success: true,
-    count: dosage_tracking.length,
-    data: dosage_tracking
+    data: {
+      _id: dosage_tracking._id,
+      user: dosage_tracking.user,
+      is_active: dosage_tracking.is_active,
+      reminder_settings: dosage_tracking.reminder_settings,
+      products: products_with_checkins,
+      last_reminder_sent: dosage_tracking.last_reminder_sent,
+      createdAt: dosage_tracking.createdAt,
+      updatedAt: dosage_tracking.updatedAt
+    }
   });
 });
 
 /**
- * @desc    Get a specific dosage tracking record
- * @route   GET /api/v1/dosage/:id
+ * @desc    Get dosage tracking for a specific product
+ * @route   GET /api/v1/dosage/product/:product_id
  * @access  Private
  */
-exports.get_dosage_tracking_by_id = async_handler(async (req, res) => {
+exports.get_dosage_tracking_by_product = async_handler(async (req, res) => {
+  const product_id = req.params.product_id;
+  
   const dosage_tracking = await DosageCheckin.findOne({
-    _id: req.params.id,
-    user: req.user.id
+    user: req.user.id,
+    is_active: true,
+    'products.product': product_id,
+    'products.is_active': true
   }).populate({
-    path: 'product',
+    path: 'products.product',
     select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night default_morning_time default_afternoon_time default_night_time'
   });
   
   if (!dosage_tracking) {
     return res.status(404).json({
       success: false,
-      message: 'Dosage tracking record not found'
+      message: 'Dosage tracking for this product not found'
     });
   }
   
+  // Find the specific product and its check-ins
+  const product_tracking = dosage_tracking.products.find(
+    p => p.product._id.toString() === product_id && p.is_active
+  );
+  
+  if (!product_tracking) {
+    return res.status(404).json({
+      success: false,
+      message: 'Product not found in active dosage tracking'
+    });
+  }
+  
+  const product_checkins = dosage_tracking.check_ins.filter(
+    c => c.product.toString() === product_id
+  );
+  
   res.status(200).json({
     success: true,
-    data: dosage_tracking
+    data: {
+      _id: dosage_tracking._id,
+      product: product_tracking.product,
+      order: product_tracking.order,
+      start_date: product_tracking.start_date,
+      end_date: product_tracking.end_date,
+      is_active: product_tracking.is_active,
+      check_ins: product_checkins,
+      reminder_settings: dosage_tracking.reminder_settings,
+      last_reminder_sent: dosage_tracking.last_reminder_sent
+    }
   });
 });
 
@@ -192,51 +275,72 @@ exports.check_in_dosage = async_handler(async (req, res) => {
       errors: errors.array() 
     });
   }
+
+  const { date, time_of_day, product_id } = req.body;
   
-  const { date, time_of_day } = req.body;
-  
-  // Parse the date
-  const check_in_date = new Date(date);
-  check_in_date.setHours(0, 0, 0, 0);
-  
-  // Get current date
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  // Get tomorrow's date
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  
-  // Ensure the check-in date is either today or tomorrow
-  if (check_in_date.getTime() !== today.getTime() && check_in_date.getTime() !== tomorrow.getTime()) {
+  if (!product_id) {
     return res.status(400).json({
       success: false,
-      message: 'You can only check-in dosages for today or tomorrow'
+      message: 'Product ID is required'
     });
   }
   
-  // Find the dosage tracking record
+  // Validate date format
+  const check_in_date = new Date(date);
+  check_in_date.setHours(0, 0, 0, 0);
+  
+  if (isNaN(check_in_date.getTime())) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid date format'
+    });
+  }
+  
+  // Find the dosage tracking record for the user
   const dosage_tracking = await DosageCheckin.findOne({
-    _id: req.params.id,
     user: req.user.id,
     is_active: true
+  }).populate({
+    path: 'products.product',
+    select: 'name take_in_morning take_in_afternoon take_in_night enable_dosage_reminders'
   });
   
   if (!dosage_tracking) {
     return res.status(404).json({
       success: false,
-      message: 'Dosage tracking record not found or inactive'
+      message: 'No active dosage tracking found for this user'
+    });
+  }
+  
+  // Verify the product is in the user's tracking
+  const product_tracking = dosage_tracking.products.find(
+    p => p.product._id.toString() === product_id && p.is_active
+  );
+  
+  if (!product_tracking) {
+    return res.status(404).json({
+      success: false,
+      message: 'Product not found in active dosage tracking'
     });
   }
   
   // Find the specific check-in to update
   const check_in_index = dosage_tracking.check_ins.findIndex(
-    ci => ci.date.getTime() === check_in_date.getTime() && ci.time_of_day === time_of_day
+    ci => ci.date.getTime() === check_in_date.getTime() && 
+         ci.time_of_day === time_of_day && 
+         ci.product.toString() === product_id
   );
   
   if (check_in_index === -1) {
     // Check-in doesn't exist yet, create it
-    const product = await Product.findById(dosage_tracking.product);
+    const product = await Product.findById(product_id);
+    
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: 'Product not found'
+      });
+    }
     
     // Verify the product has this time of day enabled
     const time_enabled = time_of_day === 'morning' ? product.take_in_morning :
@@ -273,6 +377,7 @@ exports.check_in_dosage = async_handler(async (req, res) => {
           dosage_tracking.check_ins.push({
             date: new Date(current_date),
             time_of_day: 'morning',
+            product: product_id, // Add product ID to fix validation error
             checked_in: false
           });
         }
@@ -281,6 +386,7 @@ exports.check_in_dosage = async_handler(async (req, res) => {
           dosage_tracking.check_ins.push({
             date: new Date(current_date),
             time_of_day: 'afternoon',
+            product: product_id, // Add product ID to fix validation error
             checked_in: false
           });
         }
@@ -289,6 +395,7 @@ exports.check_in_dosage = async_handler(async (req, res) => {
           dosage_tracking.check_ins.push({
             date: new Date(current_date),
             time_of_day: 'night',
+            product: product_id, // Add product ID to fix validation error
             checked_in: false
           });
         }
@@ -302,8 +409,9 @@ exports.check_in_dosage = async_handler(async (req, res) => {
     dosage_tracking.check_ins.push({
       date: check_in_date,
       time_of_day,
+      product: product_id, // Add the product ID
       checked_in: true,
-      check_in_time: new Date()
+      checked_in_at: new Date()
     });
   } else {
     // Update existing check-in
@@ -330,27 +438,64 @@ exports.check_in_dosage = async_handler(async (req, res) => {
 });
 
 /**
- * @desc    Add a new day's check-ins
- * @route   POST /api/v1/dosage/:id/add-day
+ * @desc    Add a new day's check-ins for a specific product
+ * @route   POST /api/v1/dosage/add-day
  * @access  Private
  */
 exports.add_day_check_ins = async_handler(async (req, res) => {
-  // Find the dosage tracking record
+  const { product_id } = req.body;
+  
+  if (!product_id) {
+    return res.status(400).json({
+      success: false,
+      message: 'Product ID is required'
+    });
+  }
+  
+  // Find the dosage tracking record for the user
   const dosage_tracking = await DosageCheckin.findOne({
-    _id: req.params.id,
     user: req.user.id,
-    is_active: true
+    is_active: true,
+    'products.product': product_id,
+    'products.is_active': true
   });
   
   if (!dosage_tracking) {
     return res.status(404).json({
       success: false,
-      message: 'Dosage tracking record not found or inactive'
+      message: 'Active dosage tracking not found for this product'
     });
   }
   
-  // Get the product to determine which times of day to add
-  const product = await Product.findById(dosage_tracking.product);
+  // Find the specific product tracking
+  const product_tracking = dosage_tracking.products.find(
+    p => p.product.toString() === product_id && p.is_active
+  );
+  
+  if (!product_tracking) {
+    return res.status(404).json({
+      success: false,
+      message: 'Product not found in active dosage tracking'
+    });
+  }
+  
+  // Find the latest check-in date for this product
+  let latest_date = new Date(0); // Start with epoch time
+  
+  dosage_tracking.check_ins.forEach(check_in => {
+    if (check_in.product.toString() === product_id && check_in.date > latest_date) {
+      latest_date = new Date(check_in.date);
+    }
+  });
+  
+  // Create the next day date
+  const next_day = new Date(latest_date);
+  next_day.setDate(next_day.getDate() + 1);
+  next_day.setHours(0, 0, 0, 0);
+  
+  // Get product details
+  const product = await Product.findById(product_id);
+  
   if (!product) {
     return res.status(404).json({
       success: false,
@@ -358,25 +503,12 @@ exports.add_day_check_ins = async_handler(async (req, res) => {
     });
   }
   
-  // Find the latest date in the check-ins
-  let latest_date = new Date(0);
-  
-  dosage_tracking.check_ins.forEach(check_in => {
-    if (check_in.date > latest_date) {
-      latest_date = new Date(check_in.date);
-    }
-  });
-  
-  // Create the next day
-  const next_day = new Date(latest_date);
-  next_day.setDate(next_day.getDate() + 1);
-  next_day.setHours(0, 0, 0, 0);
-  
   // Add check-ins for the next day based on product settings
   if (product.take_in_morning) {
     dosage_tracking.check_ins.push({
       date: new Date(next_day),
       time_of_day: 'morning',
+      product: product_id,
       checked_in: false
     });
   }
@@ -385,6 +517,7 @@ exports.add_day_check_ins = async_handler(async (req, res) => {
     dosage_tracking.check_ins.push({
       date: new Date(next_day),
       time_of_day: 'afternoon',
+      product: product_id,
       checked_in: false
     });
   }
@@ -393,6 +526,7 @@ exports.add_day_check_ins = async_handler(async (req, res) => {
     dosage_tracking.check_ins.push({
       date: new Date(next_day),
       time_of_day: 'night',
+      product: product_id,
       checked_in: false
     });
   }
@@ -402,37 +536,73 @@ exports.add_day_check_ins = async_handler(async (req, res) => {
   res.status(200).json({
     success: true,
     message: 'Added check-ins for the next day',
-    data: dosage_tracking
+    data: dosage_tracking.check_ins.filter(c => c.product.toString() === product_id && c.date.getTime() === next_day.getTime())
   });
 });
 
 /**
- * @desc    Deactivate dosage tracking
- * @route   PUT /api/v1/dosage/:id/deactivate
+ * @desc    Deactivate dosage tracking for a specific product
+ * @route   PUT /api/v1/dosage/deactivate
  * @access  Private
  */
 exports.deactivate_dosage_tracking = async_handler(async (req, res) => {
+  const { product_id } = req.body;
+  
+  if (!product_id) {
+    return res.status(400).json({
+      success: false,
+      message: 'Product ID is required'
+    });
+  }
+  
+  // Find the dosage tracking record for the user
   const dosage_tracking = await DosageCheckin.findOne({
-    _id: req.params.id,
-    user: req.user.id
+    user: req.user.id,
+    is_active: true,
+    'products.product': product_id
   });
   
   if (!dosage_tracking) {
     return res.status(404).json({
       success: false,
-      message: 'Dosage tracking record not found'
+      message: 'Dosage tracking not found for this product'
     });
   }
   
-  dosage_tracking.is_active = false;
-  dosage_tracking.end_date = new Date();
+  // Find the specific product in the products array
+  const product_index = dosage_tracking.products.findIndex(
+    p => p.product.toString() === product_id && p.is_active
+  );
+  
+  if (product_index === -1) {
+    return res.status(404).json({
+      success: false,
+      message: 'Product not found in active dosage tracking'
+    });
+  }
+  
+  // Deactivate the specific product tracking
+  dosage_tracking.products[product_index].is_active = false;
+  dosage_tracking.products[product_index].end_date = new Date();
+  
+  // Check if any active products remain
+  const has_active_products = dosage_tracking.products.some(p => p.is_active);
+  
+  // If no active products remain, deactivate the entire tracking object
+  if (!has_active_products) {
+    dosage_tracking.is_active = false;
+  }
   
   await dosage_tracking.save();
   
   res.status(200).json({
     success: true,
-    message: 'Dosage tracking deactivated',
-    data: dosage_tracking
+    message: 'Dosage tracking deactivated for this product',
+    data: {
+      product_id,
+      deactivated: true,
+      all_tracking_deactivated: !has_active_products
+    }
   });
 });
 
@@ -446,38 +616,60 @@ exports.get_calendar_data = async_handler(async (req, res) => {
   const { start_date, end_date, product_id } = req.query;
   
   const start = start_date ? new Date(start_date) : new Date();
-  // Default to 14 days if no end date provided
-  const end = end_date ? new Date(end_date) : new Date(start.getTime() + 14 * 24 * 60 * 60 * 1000);
-  
-  // Reset hours to ensure proper date comparison
   start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 59, 999);
   
-  // Query conditions
-  const query = {
+  // Default to 30 days from start if no end date
+  let end;
+  if (end_date) {
+    end = new Date(end_date);
+    end.setHours(23, 59, 59, 999);
+  } else {
+    end = new Date(start);
+    end.setDate(end.getDate() + 30);
+    end.setHours(23, 59, 59, 999);
+  }
+  
+  // Find user's active tracking record
+  let query = {
     user: req.user.id,
     is_active: true
   };
   
-  // Add product filter if provided
-  if (product_id) {
-    query.product = product_id;
+  // Get the single dosage tracking object for this user
+  const dosage_tracking = await DosageCheckin.findOne(query).populate({
+    path: 'products.product',
+    select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night'
+  });
+  
+  if (!dosage_tracking) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        days: [],
+        products: [],
+        hilop_coins: 0,
+        total_coins: 2000
+      }
+    });
   }
   
-  // Get active dosage tracking records
-  const user = await User.findById(req.user.id).select('hilop_coins');
-  const tracking_records = await DosageCheckin.find(query)
-    .populate({
-      path: 'product',
-      select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night'
-    });
+  // Get user for hilop coins data
+  const user = await User.findById(req.user.id, 'hilop_coins');
+  
+  // Get active products
+  const active_products = dosage_tracking.products.filter(p => p.is_active);
+  
+  // If a specific product is requested, filter for just that one
+  const products_to_include = product_id 
+    ? active_products.filter(p => p.product._id.toString() === product_id)
+    : active_products;
   
   // Initialize result structure
   const calendar_data = {
     days: [],
     products: [],
     hilop_coins: user ? user.hilop_coins : 0,
-    total_coins: 2000 // Example total possible coins to earn
+    total_coins: 2000
   };
   
   // Process each day in the range
@@ -490,13 +682,16 @@ exports.get_calendar_data = async_handler(async (req, res) => {
       all_checked: true // Will set to false if any not checked
     };
     
-    // Check each tracking record for this day
-    for (const tracking of tracking_records) {
-      // Only include products with dosage reminders enabled
-      if (!tracking.product.enable_dosage_reminders) continue;
+    // Check each product for this day
+    for (const product_tracking of products_to_include) {
+      const product = product_tracking.product;
       
-      // Find check-ins for this day
-      const date_check_ins = tracking.check_ins.filter(ci => 
+      // Only include products with dosage reminders enabled
+      if (!product.enable_dosage_reminders) continue;
+      
+      // Find check-ins for this day and product
+      const date_check_ins = dosage_tracking.check_ins.filter(ci => 
+        ci.product.toString() === product._id.toString() &&
         ci.date.getTime() >= current_date.getTime() && 
         ci.date.getTime() < current_date.getTime() + 24 * 60 * 60 * 1000
       );
@@ -508,8 +703,8 @@ exports.get_calendar_data = async_handler(async (req, res) => {
       // Add check-in data
       if (date_check_ins.length > 0) {
         day.check_ins.push({
-          product_id: tracking.product._id,
-          product_name: tracking.product.name,
+          product_id: product._id,
+          product_name: product.name,
           all_checked: all_checked_for_product,
           details: date_check_ins
         });
@@ -528,16 +723,16 @@ exports.get_calendar_data = async_handler(async (req, res) => {
   }
   
   // Add product information
-  calendar_data.products = tracking_records.map(tracking => ({
+  calendar_data.products = products_to_include.map(tracking => ({
     id: tracking.product._id,
     name: tracking.product.name,
     image: tracking.product.images && tracking.product.images.length > 0 ? 
       tracking.product.images[0] : null,
-    tracking_id: tracking._id,
+    tracking_id: dosage_tracking._id,
+    product_tracking_id: tracking._id,
     morning: tracking.product.take_in_morning,
     afternoon: tracking.product.take_in_afternoon,
-    night: tracking.product.take_in_night,
-    reminder_settings: tracking.reminder_settings
+    night: tracking.product.take_in_night
   }));
   
   res.status(200).json({
@@ -547,8 +742,296 @@ exports.get_calendar_data = async_handler(async (req, res) => {
 });
 
 /**
+ * @desc    Process dosage reminders and send notifications
+ * @route   Internal method - called by cron job
+ * @access  Private
+ */
+exports.process_dosage_reminders = async () => {
+  try {
+    console.log('Processing dosage reminders...');
+    
+    const now = new Date();
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    
+    // Get all active dosage tracking records
+    const active_trackings = await DosageCheckin.find({
+      is_active: true
+    }).populate({
+      path: 'products.product',
+      select: 'name enable_dosage_reminders take_in_morning take_in_afternoon take_in_night default_morning_time default_afternoon_time default_night_time'
+    }).populate({
+      path: 'user',
+      select: 'fcm_token'
+    });
+    
+    console.log(`Found ${active_trackings.length} active dosage tracking records`);
+    
+    let reminders_sent = 0;
+    
+    for (const tracking of active_trackings) {
+      // Skip if reminders are not enabled for this tracking
+      if (!tracking.reminder_settings || !tracking.reminder_settings.enabled) {
+        continue;
+      }
+      
+      // Skip if user doesn't have FCM token
+      if (!tracking.user || !tracking.user.fcm_token) {
+        continue;
+      }
+      
+      // Process each active product in the tracking
+      for (const productTracking of tracking.products.filter(p => p.is_active)) {
+        const product = productTracking.product;
+        
+        // Skip if product doesn't have dosage reminders enabled
+        if (!product || !product.enable_dosage_reminders) {
+          continue;
+        }
+        
+        // Check each time of day
+        const times_to_check = [
+          { time_of_day: 'morning', enabled: product.take_in_morning, default_time: product.default_morning_time },
+          { time_of_day: 'afternoon', enabled: product.take_in_afternoon, default_time: product.default_afternoon_time },
+          { time_of_day: 'night', enabled: product.take_in_night, default_time: product.default_night_time }
+        ];
+        
+        for (const { time_of_day, enabled, default_time } of times_to_check) {
+          if (!enabled) continue;
+          
+          // Get custom time from reminder settings if available
+          let time_to_use = default_time;
+          if (tracking.reminder_settings) {
+            if (time_of_day === 'morning' && tracking.reminder_settings.morning_time) {
+              time_to_use = tracking.reminder_settings.morning_time;
+            } else if (time_of_day === 'afternoon' && tracking.reminder_settings.afternoon_time) {
+              time_to_use = tracking.reminder_settings.afternoon_time;
+            } else if (time_of_day === 'night' && tracking.reminder_settings.night_time) {
+              time_to_use = tracking.reminder_settings.night_time;
+            }
+          }
+          
+          // Parse the time
+          const [hours, minutes] = time_to_use.split(':').map(Number);
+          
+          // Create the reminder time for today
+          const reminder_time = new Date(today);
+          reminder_time.setHours(hours, minutes, 0, 0);
+          
+          // Only process if the reminder time has passed and it's not too late (within 3 hours)
+          const time_diff_ms = now.getTime() - reminder_time.getTime();
+          const three_hours_ms = 3 * 60 * 60 * 1000;
+          
+          if (time_diff_ms < 0 || time_diff_ms > three_hours_ms) {
+            continue;
+          }
+          
+          // Check if there's a check-in for this time
+          const check_in = tracking.check_ins.find(ci => 
+            ci.date.getTime() === today.getTime() && 
+            ci.time_of_day === time_of_day &&
+            ci.product.toString() === product._id.toString() // Make sure we're checking the right product
+          );
+          
+          // Skip if already checked in
+          if (check_in && check_in.checked_in) {
+            continue;
+          }
+          
+          // Check if we've already sent a reminder recently (within last 3 hours)
+          if (tracking.last_reminder_sent && 
+              (now.getTime() - tracking.last_reminder_sent.getTime() < three_hours_ms)) {
+            continue;
+          }
+          
+          // Send reminder notification
+          const product_name = product.name.en || 'your medication';
+          const message = {
+            notification: {
+              title: 'Medication Reminder',
+              body: `It's time to take ${product_name}!`
+            },
+            data: {
+              type: 'dosage_reminder',
+              tracking_id: tracking._id.toString(),
+              product_id: product._id.toString(),
+              time_of_day: time_of_day
+            }
+          };
+          
+          try {
+            console.log(`Sending reminder for product ${product._id} to user ${tracking.user._id}`);
+            
+            await firebase.send_notification(
+              tracking.user.fcm_token,
+              message.notification,
+              message.data
+            );
+            
+            console.log('Reminder sent successfully!');
+            
+            // Update last reminder sent time
+            tracking.last_reminder_sent = now;
+            await tracking.save();
+            
+            reminders_sent++;
+          } catch (error) {
+            console.error(`Error sending dosage reminder: ${error.message}`);
+          }
+        }
+      }
+    }
+    
+    console.log(`Sent ${reminders_sent} dosage reminders`);
+    return reminders_sent;
+  } catch (error) {
+    console.error('Error processing dosage reminders:', error);
+    throw error;
+  }
+};
+
+/**
+ * @desc    Get pending dosages for a user
+ * @route   GET /api/v1/dosage/pending
+ * @access  Private
+ */
+exports.get_pending_dosages = async_handler(async (req, res) => {
+  try {
+    const user_id = req.user.id;
+    console.log(`Getting pending dosages for user ${user_id}`);
+    
+    const now = new Date();
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    
+    // Get user to include Hilop coins in response
+    const user = await User.findById(user_id).select('hilop_coins');
+    const hilop_coins = user ? user.hilop_coins || 0 : 0;
+    
+    // Get the user's dosage tracking record
+    const tracking = await DosageCheckin.findOne({
+      user: user_id,
+      is_active: true
+    }).populate({
+      path: 'products.product',
+      select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night default_morning_time default_afternoon_time default_night_time'
+    });
+    
+    const pending_dosages = [];
+    const upcoming_dosages = [];
+    const completed_dosages = [];
+    
+    if (!tracking) {
+      // No active tracking found for user
+      return res.status(200).json({
+        success: true,
+        data: {
+          pending: [],
+          upcoming: [],
+          completed: [],
+          hilop_coins: hilop_coins,
+          coins_per_checkin: 10
+        }
+      });
+    }
+    
+    // Process each active product in the tracking
+    for (const productTracking of tracking.products.filter(p => p.is_active)) {
+      const product = productTracking.product;
+      
+      // Skip if product doesn't have dosage reminders enabled
+      if (!product || !product.enable_dosage_reminders) {
+        continue;
+      }
+      
+      // Check each time of day
+      const times_to_check = [
+        { time_of_day: 'morning', enabled: product.take_in_morning, default_time: product.default_morning_time },
+        { time_of_day: 'afternoon', enabled: product.take_in_afternoon, default_time: product.default_afternoon_time },
+        { time_of_day: 'night', enabled: product.take_in_night, default_time: product.default_night_time }
+      ];
+      
+      for (const { time_of_day, enabled, default_time } of times_to_check) {
+        if (!enabled) continue;
+        
+        // Get custom time from reminder settings if available
+        let time_to_use = default_time;
+        if (tracking.reminder_settings) {
+          if (time_of_day === 'morning' && tracking.reminder_settings.morning_time) {
+            time_to_use = tracking.reminder_settings.morning_time;
+          } else if (time_of_day === 'afternoon' && tracking.reminder_settings.afternoon_time) {
+            time_to_use = tracking.reminder_settings.afternoon_time;
+          } else if (time_of_day === 'night' && tracking.reminder_settings.night_time) {
+            time_to_use = tracking.reminder_settings.night_time;
+          }
+        }
+        
+        // Parse the time
+        const [hours, minutes] = time_to_use.split(':').map(Number);
+        
+        // Create the reminder time for today
+        const reminder_time = new Date(today);
+        reminder_time.setHours(hours, minutes, 0, 0);
+        
+        // Find check-in for this time and product
+        const check_in = tracking.check_ins.find(ci => 
+          ci.date.getTime() === today.getTime() && 
+          ci.time_of_day === time_of_day &&
+          ci.product.toString() === product._id.toString()
+        );
+        
+        const dosage_info = {
+          tracking_id: tracking._id,
+          product_id: product._id,
+          product_name: product.name,
+          product_image: product.images && product.images.length > 0 ? product.images[0] : null,
+          time_of_day,
+          scheduled_time: reminder_time,
+          checked_in: check_in ? check_in.checked_in : false,
+          checked_in_at: check_in ? check_in.checked_in_at : null
+        };
+        
+        if (check_in && check_in.checked_in) {
+          // Already checked in
+          completed_dosages.push(dosage_info);
+        } else if (now.getTime() >= reminder_time.getTime()) {
+          // Time has passed, pending
+          pending_dosages.push(dosage_info);
+        } else {
+          // Upcoming
+          upcoming_dosages.push(dosage_info);
+        }
+      }
+    }
+    
+    // Sort by scheduled time
+    pending_dosages.sort((a, b) => a.scheduled_time - b.scheduled_time);
+    upcoming_dosages.sort((a, b) => a.scheduled_time - b.scheduled_time);
+    completed_dosages.sort((a, b) => (a.checked_in_at && b.checked_in_at) ? (a.checked_in_at - b.checked_in_at) : 0);
+    
+    res.status(200).json({
+      success: true,
+      data: {
+        pending: pending_dosages,
+        upcoming: upcoming_dosages,
+        completed: completed_dosages,
+        hilop_coins: hilop_coins,
+        coins_per_checkin: 10 // The number of coins earned per check-in
+      }
+    });
+  } catch (error) {
+    console.error('Error getting pending dosages:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error getting pending dosages',
+      error: error.message
+    });
+  }
+});
+
+/**
  * @desc    Update reminder settings
- * @route   PUT /api/v1/dosage/:id/reminder-settings
+ * @route   PUT /api/v1/dosage/reminder-settings
  * @access  Private
  */
 exports.update_reminder_settings = async_handler(async (req, res) => {
@@ -561,9 +1044,8 @@ exports.update_reminder_settings = async_handler(async (req, res) => {
     });
   }
   
-  // Find the dosage tracking record
+  // Find the dosage tracking record for the user
   const dosage_tracking = await DosageCheckin.findOne({
-    _id: req.params.id,
     user: req.user.id,
     is_active: true
   });
@@ -571,7 +1053,7 @@ exports.update_reminder_settings = async_handler(async (req, res) => {
   if (!dosage_tracking) {
     return res.status(404).json({
       success: false,
-      message: 'Dosage tracking record not found or inactive'
+      message: 'No active dosage tracking found'
     });
   }
   
@@ -610,6 +1092,6 @@ exports.update_reminder_settings = async_handler(async (req, res) => {
   res.status(200).json({
     success: true,
     message: 'Reminder settings updated successfully',
-    data: dosage_tracking
+    data: dosage_tracking.reminder_settings
   });
 });

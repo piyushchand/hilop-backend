@@ -95,7 +95,9 @@ exports.create_product = async_handler(async (req, res) => {
     how_it_works,
     price,
     category,
-    faqs
+    faqs,
+    duration_days,
+    prescription
   } = req.body;
 
   // Create new product
@@ -111,7 +113,9 @@ exports.create_product = async_handler(async (req, res) => {
     how_it_works,
     price,
     category,
-    faqs
+    faqs,
+    duration_days,
+    prescription
   });
 
   res.status(201).json({
@@ -253,7 +257,7 @@ exports.get_products = async_handler(async (req, res) => {
   
   // Get products with pagination
   const products = await Product.find(query_obj)
-    .select('name price images label is_active prescription category test_id')
+    .select('name price images label is_active prescription category test_id duration_days')
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);

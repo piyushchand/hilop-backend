@@ -15,6 +15,11 @@ const check_in_schema = new mongoose.Schema({
     enum: ['morning', 'afternoon', 'night'],
     required: true
   },
+  product: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Product',
+    required: true
+  },
   checked_in: {
     type: Boolean,
     default: false
@@ -45,13 +50,8 @@ const reminder_settings_schema = new mongoose.Schema({
   }
 });
 
-// Main schema for dosage tracking
-const dosage_checkin_schema = new mongoose.Schema({
-  user: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
+// Define product tracking schema to track multiple products
+const product_tracking_schema = new mongoose.Schema({
   product: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Product',
@@ -73,7 +73,17 @@ const dosage_checkin_schema = new mongoose.Schema({
   is_active: {
     type: Boolean,
     default: true
+  }
+});
+
+// Main schema for dosage tracking - one object per user
+const dosage_checkin_schema = new mongoose.Schema({
+  user: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
   },
+  products: [product_tracking_schema],
   check_ins: [check_in_schema],
   reminder_settings: {
     enabled: {
@@ -96,12 +106,16 @@ const dosage_checkin_schema = new mongoose.Schema({
   last_reminder_sent: {
     type: Date,
     default: null
+  },
+  is_active: {
+    type: Boolean,
+    default: true
   }
 }, {
   timestamps: true
 });
 
-// Create a compound index to ensure uniqueness for user-product-order combination
-dosage_checkin_schema.index({ user: 1, product: 1, order: 1 }, { unique: true });
+// Create a unique index on user to ensure one dosage object per user
+dosage_checkin_schema.index({ user: 1 }, { unique: true });
 
 module.exports = mongoose.model('DosageCheckin', dosage_checkin_schema);

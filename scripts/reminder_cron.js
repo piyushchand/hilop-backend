@@ -4,7 +4,7 @@
  */
 const cron = require('node-cron');
 const notification_service = require('../src/api/reminder/notification.service');
-const dosage_reminder_service = require('../src/api/dosage/dosage_reminder.service');
+const dosage_controller = require('../src/api/dosage/dosage_checkin.controller');
 
 // Initialize cron job to run every minute
 // This will check for any reminders that need to be sent
@@ -23,7 +23,7 @@ const initialize_reminder_cron = () => {
       
       // Process dosage reminders
       try {
-        const dosage_reminders_sent = await dosage_reminder_service.process_dosage_reminders();
+        const dosage_reminders_sent = await dosage_controller.process_dosage_reminders();
         console.log(`Processed ${dosage_reminders_sent} dosage reminders`);
       } catch (dosageError) {
         console.error('Error processing dosage reminders:', dosageError);

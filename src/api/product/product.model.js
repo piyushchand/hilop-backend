@@ -179,6 +179,12 @@ const ProductSchema = new mongoose.Schema({
       message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
     }
   },
+  duration_days: {
+    type: Number,
+    min: [1, 'Duration must be at least 1 day'],
+    default: 30,
+    description: 'Number of days the medicine in this product lasts'
+  },
   test_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Test',

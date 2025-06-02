@@ -273,6 +273,7 @@ const initialize_dosage_tracking_for_order = async (order, user_id) => {
           check_ins.push({
             date: new Date(date),
             time_of_day: 'morning',
+            product: product._id, // Add product ID to fix validation error
             checked_in: false
           });
         }
@@ -281,6 +282,7 @@ const initialize_dosage_tracking_for_order = async (order, user_id) => {
           check_ins.push({
             date: new Date(date),
             time_of_day: 'afternoon',
+            product: product._id, // Add product ID to fix validation error
             checked_in: false
           });
         }
@@ -289,19 +291,50 @@ const initialize_dosage_tracking_for_order = async (order, user_id) => {
           check_ins.push({
             date: new Date(date),
             time_of_day: 'night',
+            product: product._id, // Add product ID to fix validation error
             checked_in: false
           });
         }
       });
       
-      // Create new dosage tracking
-      const dosage_tracking = new DosageCheckin({
-        user: user_id,
-        product: product._id,
-        order: order._id,
-        start_date: today,
-        check_ins: check_ins
-      });
+      // Find or create user's dosage tracking object
+      let dosage_tracking = await DosageCheckin.findOne({ user: user_id });
+      
+      if (dosage_tracking) {
+        // Check if this product-order combination already exists
+        const existing_product = dosage_tracking.products.find(
+          p => p.product.toString() === product._id.toString() && p.order.toString() === order._id.toString()
+        );
+        
+        if (!existing_product) {
+          // Add new product to existing tracking
+          dosage_tracking.products.push({
+            product: product._id,
+            order: order._id,
+            start_date: today,
+            is_active: true
+          });
+          
+          // Add check-ins for this product
+          dosage_tracking.check_ins = [...dosage_tracking.check_ins, ...check_ins];
+        } else {
+          console.log(`Dosage tracking already exists for product ${product.name.en} in order ${order.order_number}`);
+          return; // Skip if already tracking this product-order
+        }
+      } else {
+        // Create new dosage tracking object for user
+        dosage_tracking = new DosageCheckin({
+          user: user_id,
+          products: [{
+            product: product._id,
+            order: order._id,
+            start_date: today,
+            is_active: true
+          }],
+          check_ins: check_ins,
+          is_active: true
+        });
+      }
       
       await dosage_tracking.save();
       console.log(`Created dosage tracking for product ${product.name.en} in order ${order.order_number}`);

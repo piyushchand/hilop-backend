@@ -10,8 +10,9 @@ const router = express.Router();
 const {
   initialize_dosage_tracking,
   get_dosage_tracking,
-  get_dosage_tracking_by_id,
+  get_dosage_tracking_by_product,
   check_in_dosage,
+  add_day_check_ins,
   deactivate_dosage_tracking,
   get_calendar_data,
   update_reminder_settings
@@ -20,63 +21,49 @@ const {
 // Import middleware
 const { protect } = require('../../../middleware/auth');
 
-// Routes
-router.route('/')
-  .get(protect, get_dosage_tracking)
-  .post(protect, [
-    check('order_id')
-      .not().isEmpty()
-      .withMessage('Order ID is required')
-      .isMongoId()
-      .withMessage('Invalid Order ID format'),
-    check('product_id')
-      .not().isEmpty()
-      .withMessage('Product ID is required')
-      .isMongoId()
-      .withMessage('Invalid Product ID format')
-  ], initialize_dosage_tracking);
+// Initialize dosage tracking
+router.post('/initialize', [
+  protect,
+  check('order_id', 'Order ID is required').notEmpty(),
+  check('product_id', 'Product ID is required').notEmpty()
+], initialize_dosage_tracking);
 
-router.route('/calendar')
-  .get(protect, get_calendar_data);
+// Get all dosage tracking record for user with all products
+router.get('/', protect, get_dosage_tracking);
 
-router.route('/:id')
-  .get(protect, get_dosage_tracking_by_id);
+// Get dosage tracking for a specific product
+router.get('/product/:product_id', protect, get_dosage_tracking_by_product);
 
-router.route('/:id/checkin')
-  .post(protect, [
-    check('date')
-      .not().isEmpty()
-      .withMessage('Date is required')
-      .isISO8601()
-      .withMessage('Invalid date format'),
-    check('time_of_day')
-      .not().isEmpty()
-      .withMessage('Time of day is required')
-      .isIn(['morning', 'afternoon', 'night'])
-      .withMessage('Time of day must be morning, afternoon, or night'),
-  ], check_in_dosage);
+// Check-in a dosage
+router.post('/checkin', [
+  protect,
+  check('date', 'Date is required').notEmpty(),
+  check('time_of_day', 'Time of day is required').isIn(['morning', 'afternoon', 'night']),
+  check('product_id', 'Product ID is required').notEmpty()
+], check_in_dosage);
 
-router.route('/:id/reminder-settings')
-  .put(protect, [
-    check('enabled')
-      .optional()
-      .isBoolean()
-      .withMessage('enabled must be a boolean value'),
-    check('morning_time')
-      .optional()
-      .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
-      .withMessage('morning_time must be in the format HH:MM'),
-    check('afternoon_time')
-      .optional()
-      .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
-      .withMessage('afternoon_time must be in the format HH:MM'),
-    check('night_time')
-      .optional()
-      .matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
-      .withMessage('night_time must be in the format HH:MM')
-  ], update_reminder_settings);
+// Add check-ins for a new day
+router.post('/add-day', [
+  protect,
+  check('product_id', 'Product ID is required').notEmpty()
+], add_day_check_ins);
 
-router.route('/:id/deactivate')
-  .put(protect, deactivate_dosage_tracking);
+// Deactivate dosage tracking for a product
+router.put('/deactivate', [
+  protect,
+  check('product_id', 'Product ID is required').notEmpty()
+], deactivate_dosage_tracking);
+
+// Get calendar data with check-in status
+router.get('/calendar', protect, get_calendar_data);
+
+// Update reminder settings
+router.put('/reminder-settings', [
+  protect,
+  check('enabled', 'Enabled must be a boolean').optional().isBoolean(),
+  check('morning_time', 'Morning time must be in format HH:MM').optional().matches(/^([01]\d|2[0-3]):([0-5]\d)$/),
+  check('afternoon_time', 'Afternoon time must be in format HH:MM').optional().matches(/^([01]\d|2[0-3]):([0-5]\d)$/),
+  check('night_time', 'Night time must be in format HH:MM').optional().matches(/^([01]\d|2[0-3]):([0-5]\d)$/)
+], update_reminder_settings);
 
 module.exports = router;

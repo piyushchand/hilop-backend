@@ -497,6 +497,7 @@ const process_successful_payment = async (payment) => {
             check_ins.push({
               date: new Date(date),
               time_of_day: 'morning',
+              product: product._id, // Add product ID to fix validation error
               checked_in: false
             });
           }
@@ -505,6 +506,7 @@ const process_successful_payment = async (payment) => {
             check_ins.push({
               date: new Date(date),
               time_of_day: 'afternoon',
+              product: product._id, // Add product ID to fix validation error
               checked_in: false
             });
           }
@@ -513,22 +515,54 @@ const process_successful_payment = async (payment) => {
             check_ins.push({
               date: new Date(date),
               time_of_day: 'night',
+              product: product._id, // Add product ID to fix validation error
               checked_in: false
             });
           }
         });
         
-        // Create new dosage tracking
-        const dosage_tracking = new DosageCheckin({
-          user: payment.user,
-          product: product._id,
-          order: order._id,
-          start_date: today,
-          check_ins: check_ins
-        });
+        // Find or create user's dosage tracking object
+        let dosage_tracking = await DosageCheckin.findOne({ user: payment.user });
         
-        await dosage_tracking.save();
-        console.log(`Dosage tracking initialized for product ${product._id} in order ${order.order_number}`);
+        if (dosage_tracking) {
+          // Check if this product-order combination already exists
+          const existing_product = dosage_tracking.products.find(
+            p => p.product.toString() === product._id.toString() && p.order.toString() === order._id.toString()
+          );
+          
+          if (!existing_product) {
+            // Add new product to existing tracking
+            dosage_tracking.products.push({
+              product: product._id,
+              order: order._id,
+              start_date: today,
+              is_active: true
+            });
+            
+            // Add check-ins for this product
+            dosage_tracking.check_ins = [...dosage_tracking.check_ins, ...check_ins];
+            await dosage_tracking.save();
+            console.log(`Added product ${product._id} to existing dosage tracking for user ${payment.user} in order ${order.order_number}`);
+          } else {
+            console.log(`Dosage tracking already exists for product ${product._id} in order ${order.order_number}`);
+          }
+        } else {
+          // Create new dosage tracking object for user
+          dosage_tracking = new DosageCheckin({
+            user: payment.user,
+            products: [{
+              product: product._id,
+              order: order._id,
+              start_date: today,
+              is_active: true
+            }],
+            check_ins: check_ins,
+            is_active: true
+          });
+          
+          await dosage_tracking.save();
+          console.log(`Created new dosage tracking for user ${payment.user} with product ${product._id} in order ${order.order_number}`);
+        }
       }
     } catch (dosageError) {
       console.error(`Error initializing dosage tracking for order ${order.order_number}:`, dosageError);
