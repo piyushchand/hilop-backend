@@ -22,6 +22,7 @@ const payment_routes = require('./payment/payment.route');
 const reminder_routes = require('./reminder/reminder.route');
 const prescription_routes = require('./prescription/prescription.route');
 const weight_loss_tracking_routes = require('./weight_loss_tracking/weight_loss_tracking.route');
+const dosage_checkin_routes = require('./dosage/dosage_checkin.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -40,6 +41,7 @@ router.use('/payment', payment_routes);
 router.use('/reminders', reminder_routes);
 router.use('/prescriptions', prescription_routes);
 router.use('/weight-loss-tracking', weight_loss_tracking_routes);
+router.use('/dosage', dosage_checkin_routes);
 
 // Health check route
 router.get('/health', (req, res) => {

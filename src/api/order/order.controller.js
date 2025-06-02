@@ -8,6 +8,7 @@ const Order = require('./order.model');
 const Cart = require('../cart/cart.model');
 const User = require('../user/user.model');
 const Product = require('../product/product.model');
+const DosageCheckin = require('../dosage/dosage_checkin.model');
 const async_handler = require('../../../middleware/async');
 const reminder_service = require('../reminder/reminder.service');
 const coin_service = require('../coin/coin_service');
@@ -203,6 +204,12 @@ exports.create_order = async_handler(async (req, res) => {
       console.error('Error creating medication reminders:', reminderError);
     }
 
+    // Send notification email/SMS
+    await reminder_service.send_order_confirmation(req.user.id, order._id);
+    
+    // Initialize dosage tracking for eligible products
+    await initialize_dosage_tracking_for_order(order, user_id);
+
     res.status(201).json({
       success: true,
       message: 'Order created successfully',
@@ -227,6 +234,83 @@ exports.create_order = async_handler(async (req, res) => {
     });
   }
 });
+
+/**
+ * Helper function to initialize dosage tracking for eligible products in an order
+ * @param {Object} order - The order object
+ * @param {String} user_id - The user ID
+ */
+const initialize_dosage_tracking_for_order = async (order, user_id) => {
+  try {
+    // Get product details for all items in the order
+    const product_ids = order.items.map(item => item.product);
+    const products = await Product.find({ _id: { $in: product_ids } });
+    
+    // Find products with dosage reminders enabled
+    const dosage_products = products.filter(product => product.enable_dosage_reminders);
+    
+    if (dosage_products.length === 0) {
+      console.log(`No products with dosage reminders in order ${order.order_number}`);
+      return;
+    }
+    
+    console.log(`Found ${dosage_products.length} products with dosage reminders in order ${order.order_number}`);
+    
+    // Create dosage tracking for each eligible product
+    for (const product of dosage_products) {
+      // Create initial check-ins for today and tomorrow
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      
+      const check_ins = [];
+      
+      // Add check-ins for today and tomorrow based on product settings
+      [today, tomorrow].forEach(date => {
+        if (product.take_in_morning) {
+          check_ins.push({
+            date: new Date(date),
+            time_of_day: 'morning',
+            checked_in: false
+          });
+        }
+        
+        if (product.take_in_afternoon) {
+          check_ins.push({
+            date: new Date(date),
+            time_of_day: 'afternoon',
+            checked_in: false
+          });
+        }
+        
+        if (product.take_in_night) {
+          check_ins.push({
+            date: new Date(date),
+            time_of_day: 'night',
+            checked_in: false
+          });
+        }
+      });
+      
+      // Create new dosage tracking
+      const dosage_tracking = new DosageCheckin({
+        user: user_id,
+        product: product._id,
+        order: order._id,
+        start_date: today,
+        check_ins: check_ins
+      });
+      
+      await dosage_tracking.save();
+      console.log(`Created dosage tracking for product ${product.name.en} in order ${order.order_number}`);
+    }
+  } catch (error) {
+    // Log error but don't fail the order creation process
+    console.error('Error creating dosage tracking:', error);
+  }
+};
 
 /**
  * @desc    Get all orders for a user
