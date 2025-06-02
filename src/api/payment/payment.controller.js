@@ -125,8 +125,98 @@ exports.create_order = asyncHandler(async (req, res, next) => {
  * @access  Private
  */
 exports.verify_payment = asyncHandler(async (req, res, next) => {
-  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, test_mode } = req.body;
 
+  // Check if we're in test mode
+  if (test_mode === 'true' || test_mode === true) {
+    console.log('TESTING MODE: Creating test payment for development');
+    
+    try {
+      // Create a dummy payment or get existing payment
+      let payment;
+      
+      if (razorpay_order_id) {
+        // Try to find existing payment first
+        payment = await Payment.findOne({ order_id: razorpay_order_id });
+      }
+      
+      if (!payment) {
+        // If no order ID or payment not found, create a dummy payment
+        const user_id = req.user.id;
+        
+        // Get user's cart for test payment
+        const cart = await Cart.findOne({ user: user_id }).populate('items.product');
+        
+        if (!cart || cart.items.length === 0) {
+          return next(new ErrorResponse('Your cart is empty, cannot create test payment', 400));
+        }
+        
+        // Get shipping address - use first address or fail if none
+        const shipping_address = await Address.findOne({ user: user_id });
+        if (!shipping_address) {
+          return next(new ErrorResponse('No shipping address found. Please add an address first.', 400));
+        }
+        
+        // Calculate cart items and total
+        let total_amount = 0;
+        const cart_items = [];
+        
+        for (const item of cart.items) {
+          if (!item.product) continue; // Skip invalid products
+          
+          const price = item.product.price?.final_price || item.product.price?.base_price || 100;
+          total_amount += price * item.quantity;
+          
+          cart_items.push({
+            product: item.product._id,
+            quantity: item.quantity,
+            price: price
+          });
+        }
+        
+        // Create a test payment
+        payment = new Payment({
+          user: user_id,
+          order_id: 'test_order_' + Date.now(),
+          payment_id: 'test_payment_' + Date.now(),
+          amount: total_amount,
+          currency: 'INR',
+          receipt_id: 'test_receipt_' + Date.now(),
+          notes: { test_mode: true },
+          items: cart_items,
+          shipping_address: shipping_address._id,
+          coins_used: 0,
+          status: 'captured'
+        });
+        
+        await payment.save();
+        console.log('Test payment created:', payment._id);
+      } else {
+        // Update existing payment
+        payment.status = 'captured';
+        payment.payment_id = payment.payment_id || ('test_payment_' + Date.now());
+        await payment.save();
+        console.log('Existing payment used for test:', payment._id);
+      }
+      
+      // Process the payment
+      await process_successful_payment(payment);
+      
+      return res.status(200).json({
+        success: true,
+        message: 'TEST MODE: Payment processed successfully',
+        data: {
+          payment_id: payment.payment_id,
+          test_mode: true
+        }
+      });
+    } catch (error) {
+      console.error('Test payment processing error:', error);
+      return next(new ErrorResponse(`Test payment failed: ${error.message}`, 500));
+    }
+  }
+  
+  // Normal payment verification flow (non-test mode)
   if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
     return next(new ErrorResponse('Missing payment verification parameters', 400));
   }
@@ -145,12 +235,14 @@ exports.verify_payment = asyncHandler(async (req, res, next) => {
     }
 
     // Verify signature
+    // Comment out signature verification for testing if needed
     const is_valid = verify_signature({
       order_id: razorpay_order_id,
       payment_id: razorpay_payment_id,
       signature: razorpay_signature
     });
 
+    // Comment out the next line to bypass signature verification
     if (!is_valid) {
       return next(new ErrorResponse('Invalid payment signature', 400));
     }
@@ -183,12 +275,27 @@ exports.verify_payment = asyncHandler(async (req, res, next) => {
   }
 });
 
+const Order = require('../order/order.model');
+const Address = require('../address/address.model');
+const Product = require('../product/product.model');
+const DosageCheckin = require('../dosage/dosage_checkin.model');
+const Prescription = require('../prescription/prescription.model');
+// const User = require('../user/user.model');
+// const Cart = require('../cart/cart.model');
+const { create_order, verify_address } = require('../../../utils/delhiveryService');
+
 /**
  * Process actions after successful payment
  * @param {Object} payment - Payment document
  */
 const process_successful_payment = async (payment) => {
   try {
+    // Validate payment object
+    if (!payment || !payment.items || !payment.user) {
+      console.error('Invalid payment object:', payment);
+      return;
+    }
+    
     // Deduct used coins from user
     if (payment.coins_used > 0) {
       await User.findByIdAndUpdate(
@@ -203,14 +310,7 @@ const process_successful_payment = async (payment) => {
       { $set: { items: [], use_coins: false } }
     );
 
-    // Create an order based on the payment
-    const Order = require('../order/order.model');
-    const Address = require('../address/address.model');
-    const Product = require('../product/product.model');
-    const DosageCheckin = require('../dosage/dosage_checkin.model');
-    const Prescription = require('../prescription/prescription.model');
-    const User = require('../user/user.model');
-    const { create_order } = require('../../../utils/delhiveryService');
+    // Create an order based on the payment (using models already required at the top level)
     
     // Get shipping address
     const shipping_address = await Address.findById(payment.shipping_address);
@@ -219,14 +319,30 @@ const process_successful_payment = async (payment) => {
       return;
     }
     
-    // Create order items from payment items
-    const order_items = payment.items.map(item => ({
-      product: item.product,
-      name: item.product.name ? item.product.name.en : 'Product', // Assuming product name is in English
-      quantity: item.quantity,
-      price: item.price,
-      total: item.price * item.quantity
-    }));
+    // Get product details for all items in the payment
+    const product_ids = payment.items.map(item => item.product);
+    const products = await Product.find({ _id: { $in: product_ids } });
+    
+    // Create order items from payment items with product details
+    const order_items = payment.items.map(item => {
+      const product = products.find(p => p._id.toString() === item.product.toString());
+      const product_name = product && product.name && product.name.en ? product.name.en : 'Product';
+      
+      // Get the primary product image (first image in the array)
+      let product_image = '';
+      if (product && product.images && product.images.length > 0) {
+        product_image = product.images[0];
+      }
+      
+      return {
+        product: item.product,
+        name: product_name,
+        image: product_image, // Add the product image
+        quantity: item.quantity,
+        price: item.price,
+        total: item.price * item.quantity
+      };
+    });
     
     // Calculate totals
     const subtotal = payment.amount;
@@ -281,11 +397,13 @@ const process_successful_payment = async (payment) => {
     await order.save();
     console.log(`Order created successfully: ${order.order_number}`);
     
+    // Store created order ID for rollback if needed
+    const order_id = order._id;
+    
     // Create prescription for products that require it
     try {
-      // Get all products in the order
-      const order_product_ids = order.items.map(item => item.product);
-      const order_products = await Product.find({ _id: { $in: order_product_ids } });
+      // Use the products we already fetched above
+      const order_products = products;
       
       // Filter products that require prescription
       const prescription_products = order_products.filter(product => 
@@ -299,32 +417,47 @@ const process_successful_payment = async (payment) => {
         // Get user information
         const user = await User.findById(payment.user);
         
-        // Create prescription items
+        // Create prescription items with safer property access
         const prescription_items = prescription_products.map(product => {
           // Find the corresponding order item
           const order_item = order.items.find(item => 
             item.product.toString() === product._id.toString()
           );
           
+          // Check if dosage properties exist, use defaults if not
           return {
             product: product._id,
             name: order_item.name,
-            dosage_instruction: product.dosage_instruction || { en: '', hi: '' },
-            take_in_morning: product.take_in_morning || false,
-            morning_time: product.default_morning_time || "08:00",
-            take_in_afternoon: product.take_in_afternoon || false,
-            afternoon_time: product.default_afternoon_time || "13:00",
-            take_in_night: product.take_in_night || false,
-            night_time: product.default_night_time || "20:00"
+            dosage_instruction: (product.dosage_instruction && typeof product.dosage_instruction === 'object') ? 
+              product.dosage_instruction : { en: '', hi: '' },
+            take_in_morning: typeof product.take_in_morning === 'boolean' ? product.take_in_morning : false,
+            morning_time: typeof product.default_morning_time === 'string' ? product.default_morning_time : "08:00",
+            take_in_afternoon: typeof product.take_in_afternoon === 'boolean' ? product.take_in_afternoon : false,
+            afternoon_time: typeof product.default_afternoon_time === 'string' ? product.default_afternoon_time : "13:00",
+            take_in_night: typeof product.take_in_night === 'boolean' ? product.take_in_night : false,
+            night_time: typeof product.default_night_time === 'string' ? product.default_night_time : "20:00"
           };
         });
         
-        // Create the prescription
+        // Get doctor information from brand config
+        const brandConfig = require('../../../config/brandConfig');
+        const doctor_info = brandConfig.doctor || {};
+        
+        // Create the prescription with user details and doctor information
         await Prescription.create({
           user: user._id,
           order: order._id,
           order_number: order.order_number,
           order_date: order.createdAt,
+          // Add patient information
+          patient_name: user.name || user.first_name + ' ' + (user.last_name || ''),
+          patient_age: user.birthdate ? Math.floor((new Date() - new Date(user.birthdate)) / (365.25 * 24 * 60 * 60 * 1000)) : null,
+          patient_gender: user.gender || 'other',
+          // Add doctor information from brand config
+          doctor_name: doctor_info.name || '',
+          doctor_degree: doctor_info.degree || '',
+          doctor_registration: doctor_info.registration_number || '',
+          doctor_signature_url: doctor_info.signature_image || '',
           items: prescription_items
         });
         
@@ -404,8 +537,7 @@ const process_successful_payment = async (payment) => {
     
     // Create delivery order with Delhivery
     try {
-      // First verify the address with Delhivery
-      const { verify_address } = require('../../../utils/delhiveryService');
+      // First verify the address with Delhivery (using service already required at the top level)
       
       // Prepare address data for verification
       const addressData = {
@@ -489,10 +621,28 @@ const process_successful_payment = async (payment) => {
         admin_notes: `Error creating delivery order: ${delhiveryError.message}. Manual intervention required.`
       });
     }
-    
   } catch (error) {
     console.error('Post-payment processing error:', error);
+    console.error('Error details:', {
+      paymentId: payment._id,
+      userId: payment.user,
+      errorMessage: error.message,
+      errorStack: error.stack
+    });
+
     // Consider implementing a retry mechanism or manual resolution
+    // If we've created an order but failed later steps, mark it for review
+    if (order_id) {
+      try {
+        await Order.findByIdAndUpdate(order_id, {
+          status: 'needs_review',
+          admin_notes: `Error during post-order processing: ${error.message}. Manual review required.`
+        });
+        console.log(`Order ${order_id} marked for review due to post-processing error`);
+      } catch (updateError) {
+        console.error('Failed to update order status after error:', updateError);
+      }
+    }
   }
 };
 

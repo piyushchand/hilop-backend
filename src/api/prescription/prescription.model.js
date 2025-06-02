@@ -47,11 +47,14 @@ const PrescriptionItemSchema = new mongoose.Schema({
 
 // Prescription Schema
 const PrescriptionSchema = new mongoose.Schema({
+  // User reference
   user: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     required: [true, 'User ID is required']
   },
+  
+  // Order information
   order: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Order',
@@ -64,6 +67,32 @@ const PrescriptionSchema = new mongoose.Schema({
   order_date: {
     type: Date,
     required: [true, 'Order date is required']
+  },
+  
+  // Patient information
+  patient_name: {
+    type: String
+  },
+  patient_age: {
+    type: Number
+  },
+  patient_gender: {
+    type: String,
+    enum: ['male', 'female', 'other']
+  },
+  
+  // Doctor information
+  doctor_name: {
+    type: String
+  },
+  doctor_degree: {
+    type: String
+  },
+  doctor_registration: {
+    type: String
+  },
+  doctor_signature_url: {
+    type: String
   },
   items: {
     type: [PrescriptionItemSchema],

@@ -127,6 +127,15 @@ const ProductSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Reminder settings
+  enable_dosage_reminders: {
+    type: Boolean,
+    default: false
+  },
+  enable_diet_reminders: {
+    type: Boolean,
+    default: false
+  },
   // Medication timing fields
   take_in_morning: {
     type: Boolean,
