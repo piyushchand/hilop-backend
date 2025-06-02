@@ -9,6 +9,7 @@ const Order = require('../order/order.model');
 const User = require('../user/user.model');
 const Product = require('../product/product.model');
 const brandConfig = require('../../../config/brandConfig');
+const mongoose = require('mongoose');
 
 /**
  * @desc    Get prescription by order ID
@@ -139,6 +140,79 @@ exports.getUserPrescriptions = asyncHandler(async (req, res, next) => {
     success: true,
     count: prescriptions.length,
     data: prescriptions
+  });
+});
+
+/**
+ * @desc    Get prescription by prescription ID
+ * @route   GET /api/v1/prescriptions/:id
+ * @access  Private
+ */
+exports.getPrescriptionById = asyncHandler(async (req, res, next) => {
+  const { id } = req.params;
+  
+  // Validate if ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return next(new ErrorResponse(`Invalid prescription ID format`, 400));
+  }
+
+  // Find the prescription by ID
+  let prescription = await Prescription.findById(id)
+    .populate({
+      path: 'user',
+      select: 'name email mobile_number birthdate gender'
+    });
+
+  if (!prescription) {
+    return next(new ErrorResponse(`Prescription with ID ${id} not found`, 404));
+  }
+
+  // Check if the user has access to this prescription
+  if (prescription.user._id.toString() !== req.user.id && !req.user.is_admin) {
+    return next(new ErrorResponse(`Not authorized to access this prescription`, 403));
+  }
+
+  // Calculate age from birthdate
+  const birthdate = prescription.user.birthdate;
+  const today = new Date();
+  const age = today.getFullYear() - birthdate.getFullYear() - 
+    (today.getMonth() < birthdate.getMonth() || 
+    (today.getMonth() === birthdate.getMonth() && today.getDate() < birthdate.getDate()) ? 1 : 0);
+
+  // Format the response
+  const response = {
+    prescription_id: prescription._id,
+    order_number: prescription.order_number,
+    order_date: prescription.order_date,
+    patient: {
+      name: prescription.user.name,
+      age: age,
+      gender: prescription.user.gender,
+      mobile_number: prescription.user.mobile_number
+    },
+    doctor: {
+      name: brandConfig.doctor.name,
+      degree: brandConfig.doctor.degree,
+      registration_number: brandConfig.doctor.registration_number,
+      signature_image: brandConfig.doctor.signature_image
+    },
+    medications: prescription.items.map(item => ({
+      name: item.name,
+      dosage_instruction: item.dosage_instruction,
+      timing: {
+        morning: item.take_in_morning ? item.morning_time : null,
+        afternoon: item.take_in_afternoon ? item.afternoon_time : null,
+        night: item.take_in_night ? item.night_time : null
+      }
+    })),
+    notes: prescription.notes || '',
+    created_at: prescription.createdAt,
+    updated_at: prescription.updatedAt
+  };
+
+  res.status(200).json({
+    success: true,
+    data: response
   });
 });
 
