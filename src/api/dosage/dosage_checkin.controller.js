@@ -161,31 +161,43 @@ exports.get_dosage_tracking = async_handler(async (req, res) => {
     is_active: true
   }).populate({
     path: 'products.product',
-    select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night default_morning_time default_afternoon_time default_night_time'
+    select: 'name images take_in_morning take_in_afternoon take_in_night'
   });
+  
+  // Get user to fetch hilop_coins
+  const user = await User.findById(req.user.id);
+  const hilop_coins = user ? user.hilop_coins : 0;
+  const max_coin_limit = 2000; // Maximum limit from user model
   
   if (!dosage_tracking) {
     return res.status(200).json({
       success: true,
-      data: null
+      data: null,
+      hilop_coins,
+      max_coin_limit
     });
   }
   
-  // Organize check-ins by product for easier frontend processing
+  // Get today's date (midnight)
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  
+  // Find today's check-ins for each product
   const products_with_checkins = dosage_tracking.products
     .filter(p => p.is_active)
-    .map(p => {
-      const product_checkins = dosage_tracking.check_ins.filter(
-        c => c.product.toString() === p.product._id.toString()
+    .map(product => {
+      const today_checkins = dosage_tracking.check_ins.filter(
+        c => c.product.toString() === product.product._id.toString() && 
+             c.date.getTime() === today.getTime()
       );
       
       return {
-        product: p.product,
-        product_id: p.product._id,
-        order_id: p.order,
-        start_date: p.start_date,
-        is_active: p.is_active,
-        check_ins: product_checkins
+        ...product.toObject(),
+        today_checkins: today_checkins.map(ci => ({
+          time_of_day: ci.time_of_day,
+          checked_in: ci.checked_in,
+          checked_in_at: ci.checked_in_at
+        }))
       };
     });
   
@@ -194,12 +206,13 @@ exports.get_dosage_tracking = async_handler(async (req, res) => {
     data: {
       _id: dosage_tracking._id,
       user: dosage_tracking.user,
-      is_active: dosage_tracking.is_active,
       reminder_settings: dosage_tracking.reminder_settings,
       products: products_with_checkins,
       last_reminder_sent: dosage_tracking.last_reminder_sent,
       createdAt: dosage_tracking.createdAt,
-      updatedAt: dosage_tracking.updatedAt
+      updatedAt: dosage_tracking.updatedAt,
+      hilop_coins,
+      max_coin_limit
     }
   });
 });
@@ -215,21 +228,24 @@ exports.get_dosage_tracking_by_product = async_handler(async (req, res) => {
   const dosage_tracking = await DosageCheckin.findOne({
     user: req.user.id,
     is_active: true,
-    'products.product': product_id,
-    'products.is_active': true
+    'products.product': product_id
   }).populate({
     path: 'products.product',
-    select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night default_morning_time default_afternoon_time default_night_time'
+    select: 'name images take_in_morning take_in_afternoon take_in_night'
   });
+  
+  // Get user to fetch hilop_coins
+  const user = await User.findById(req.user.id);
+  const hilop_coins = user ? user.hilop_coins : 0;
+  const max_coin_limit = 2000; // Maximum limit from user model
   
   if (!dosage_tracking) {
     return res.status(404).json({
       success: false,
-      message: 'Dosage tracking for this product not found'
+      message: 'No active dosage tracking found for this product'
     });
   }
   
-  // Find the specific product and its check-ins
   const product_tracking = dosage_tracking.products.find(
     p => p.product._id.toString() === product_id && p.is_active
   );
@@ -256,7 +272,9 @@ exports.get_dosage_tracking_by_product = async_handler(async (req, res) => {
       is_active: product_tracking.is_active,
       check_ins: product_checkins,
       reminder_settings: dosage_tracking.reminder_settings,
-      last_reminder_sent: dosage_tracking.last_reminder_sent
+      last_reminder_sent: dosage_tracking.last_reminder_sent,
+      hilop_coins,
+      max_coin_limit
     }
   });
 });
