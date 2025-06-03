@@ -58,6 +58,15 @@ exports.create_order = asyncHandler(async (req, res, next) => {
     total_amount_rupees -= coins_used; // Subtract coins in rupees
   }
 
+  // Apply coupon discount if a coupon is applied to the cart
+  let coupon_discount = 0;
+  let coupon_code = null;
+  if (cart.coupon) {
+    coupon_discount = cart.coupon.discount_amount;
+    coupon_code = cart.coupon.code;
+    total_amount_rupees -= coupon_discount; // Subtract coupon discount in rupees
+  }
+
   // Convert final amount from rupees to paise for Razorpay
   let total_amount_paise = Math.round(total_amount_rupees * 100);
   
@@ -77,7 +86,9 @@ exports.create_order = asyncHandler(async (req, res, next) => {
     notes: {
       user_id: user_id.toString(),
       shipping_address_id: shipping_address_id,
-      coins_used: coins_used.toString()
+      coins_used: coins_used.toString(),
+      coupon_code: coupon_code,
+      coupon_discount: coupon_discount.toString()
     }
   };
 
@@ -100,6 +111,8 @@ exports.create_order = asyncHandler(async (req, res, next) => {
       items: cart_items,
       shipping_address: shipping_address_id,
       coins_used: coins_used,
+      coupon: cart.coupon,
+      coupon_discount: coupon_discount,
       status: 'created'
     });
 
@@ -345,9 +358,16 @@ const process_successful_payment = async (payment) => {
     });
     
     // Calculate totals
-    const subtotal = payment.amount;
+    // For proper accounting, we need to get the actual subtotal before discounts
+    // The payment.amount is already after all discounts
+    const subtotal = payment.items.reduce((total, item) => total + (item.price * item.quantity), 0);
     const shipping_fee = 0; // Can be calculated based on business logic
     const tax = 0; // Can be calculated based on business logic
+    
+    // Get coupon discount
+    const coupon_discount = payment.coupon_discount || 0;
+    
+    // Calculate total after all discounts
     const total = payment.amount;
     
     // Create order address from shipping address
@@ -389,6 +409,8 @@ const process_successful_payment = async (payment) => {
       tax: tax,
       hilop_coins_used: payment.coins_used,
       hilop_coins_discount: payment.coins_used, // Each coin is worth ₹1
+      coupon_code: payment.coupon ? payment.coupon.code : null,
+      coupon_discount: payment.coupon_discount || 0,
       total: total,
       status: 'processing', // Set initial status
       notes: payment.notes ? payment.notes.notes : ''

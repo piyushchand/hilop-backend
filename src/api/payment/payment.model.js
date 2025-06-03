@@ -69,6 +69,27 @@ const payment_schema = new mongoose.Schema(
       default: 0,
       min: 0
     },
+    coupon: {
+      code: {
+        type: String,
+        trim: true
+      },
+      discount_type: {
+        type: String,
+        enum: ['percentage', 'fixed']
+      },
+      discount_value: {
+        type: Number
+      },
+      discount_amount: {
+        type: Number
+      }
+    },
+    coupon_discount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
     payment_response: {
       type: Object
     }
