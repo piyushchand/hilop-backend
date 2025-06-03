@@ -156,12 +156,36 @@ exports.initialize_dosage_tracking = async_handler(async (req, res) => {
  * @access  Private
  */
 exports.get_dosage_tracking = async_handler(async (req, res) => {
+  // Get target date from query param or use current date
+  const target_date_str = req.query.date;
+  
+  // Set target date to midnight
+  let target_date;
+  
+  if (target_date_str) {
+    // Parse DD-MM-YYYY format
+    const [day, month, year] = target_date_str.split('-').map(Number);
+    target_date = new Date(year, month - 1, day); // Month is 0-indexed in JavaScript Date
+  } else {
+    target_date = new Date();
+  }
+  
+  target_date.setHours(0, 0, 0, 0);
+  
+  // Validate date is valid
+  if (target_date_str && isNaN(target_date.getTime())) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid date. Please use DD-MM-YYYY format.'
+    });
+  }
+  
   const dosage_tracking = await DosageCheckin.findOne({
     user: req.user.id,
     is_active: true
   }).populate({
     path: 'products.product',
-    select: 'name images take_in_morning take_in_afternoon take_in_night'
+    select: 'name images take_in_morning take_in_afternoon take_in_night enable_dosage_reminders'
   });
   
   // Get user to fetch hilop_coins
@@ -172,45 +196,64 @@ exports.get_dosage_tracking = async_handler(async (req, res) => {
   if (!dosage_tracking) {
     return res.status(200).json({
       success: true,
-      data: null,
-      hilop_coins,
-      max_coin_limit
+      data: {
+        date: target_date.toISOString().split('T')[0],
+        day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][target_date.getDay()],
+        products: [],
+        reminder_settings: null,
+        hilop_coins,
+        max_coin_limit
+      }
     });
   }
   
-  // Get today's date (midnight)
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  // Find today's check-ins for each product
-  const products_with_checkins = dosage_tracking.products
+  // Find target date's check-ins for each product
+  const products_data = dosage_tracking.products
     .filter(p => p.is_active)
-    .map(product => {
-      const today_checkins = dosage_tracking.check_ins.filter(
-        c => c.product.toString() === product.product._id.toString() && 
-             c.date.getTime() === today.getTime()
+    .map(product_tracking => {
+      const product = product_tracking.product;
+      
+      // Only include products with dosage reminders enabled
+      if (!product.enable_dosage_reminders) return null;
+      
+      // Find check-ins for this date and product
+      const date_check_ins = dosage_tracking.check_ins.filter(
+        c => c.product.toString() === product._id.toString() && 
+             c.date.getTime() === target_date.getTime()
       );
       
+      // Skip products with no check-ins for this date
+      if (date_check_ins.length === 0) return null;
+      
+      // Format dosage times with check-in status
+      const dosages = date_check_ins.map(check_in => ({
+        time_of_day: check_in.time_of_day,
+        checked_in: check_in.checked_in,
+        checked_in_at: check_in.checked_in_at
+      }));
+      
+      // Sort dosages by time of day (morning, afternoon, night)
+      const time_order = { 'morning': 1, 'afternoon': 2, 'night': 3 };
+      dosages.sort((a, b) => time_order[a.time_of_day] - time_order[b.time_of_day]);
+      
       return {
-        ...product.toObject(),
-        today_checkins: today_checkins.map(ci => ({
-          time_of_day: ci.time_of_day,
-          checked_in: ci.checked_in,
-          checked_in_at: ci.checked_in_at
-        }))
+        product_id: product._id,
+        product_name: product.name,
+        product_image: product.images && product.images.length > 0 ? product.images[0] : null,
+        dosages,
+        all_checked: date_check_ins.every(ci => ci.checked_in)
       };
-    });
+    })
+    .filter(Boolean); // Remove null entries
   
   res.status(200).json({
     success: true,
     data: {
-      _id: dosage_tracking._id,
-      user: dosage_tracking.user,
+      date: target_date.toISOString().split('T')[0],
+      day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][target_date.getDay()],
+      products: products_data,
       reminder_settings: dosage_tracking.reminder_settings,
-      products: products_with_checkins,
       last_reminder_sent: dosage_tracking.last_reminder_sent,
-      createdAt: dosage_tracking.createdAt,
-      updatedAt: dosage_tracking.updatedAt,
       hilop_coins,
       max_coin_limit
     }
@@ -294,7 +337,7 @@ exports.check_in_dosage = async_handler(async (req, res) => {
     });
   }
 
-  const { date, time_of_day, product_id } = req.body;
+  const { date, time_of_day, product_id, checked_in = true } = req.body;
   
   if (!product_id) {
     return res.status(400).json({
@@ -303,14 +346,15 @@ exports.check_in_dosage = async_handler(async (req, res) => {
     });
   }
   
-  // Validate date format
-  const check_in_date = new Date(date);
+  // Parse date from DD-MM-YYYY format
+  const [day, month, year] = date.split('-').map(Number);
+  const check_in_date = new Date(year, month - 1, day); // Month is 0-indexed in JavaScript Date
   check_in_date.setHours(0, 0, 0, 0);
   
   if (isNaN(check_in_date.getTime())) {
     return res.status(400).json({
       success: false,
-      message: 'Invalid date format'
+      message: 'Invalid date format. Please use DD-MM-YYYY format.'
     });
   }
   
@@ -428,29 +472,47 @@ exports.check_in_dosage = async_handler(async (req, res) => {
       date: check_in_date,
       time_of_day,
       product: product_id, // Add the product ID
-      checked_in: true,
-      checked_in_at: new Date()
+      checked_in: checked_in,
+      checked_in_at: checked_in ? new Date() : null
     });
   } else {
-    // Update existing check-in
-    dosage_tracking.check_ins[check_in_index].checked_in = true;
-    dosage_tracking.check_ins[check_in_index].check_in_time = new Date();
+    // Update existing check-in based on checked_in flag
+    dosage_tracking.check_ins[check_in_index].checked_in = checked_in;
+    
+    // Update check-in time or set to null if unchecking
+    if (checked_in) {
+      dosage_tracking.check_ins[check_in_index].checked_in_at = new Date();
+    } else {
+      dosage_tracking.check_ins[check_in_index].checked_in_at = null;
+    }
   }
   
   await dosage_tracking.save();
   
-  // Add 10 Hilop coins to the user for checking in
+  // Find user to manage Hilop coins
   const user = await User.findById(req.user.id);
-  user.hilop_coins = (user.hilop_coins || 0) + 10;
+  let coins_change = 0;
+  
+  // Add or remove Hilop coins based on check-in status
+  if (checked_in) {
+    // Add 10 coins for checking in
+    coins_change = 10;
+    user.hilop_coins = Math.min((user.hilop_coins || 0) + coins_change, 2000); // Respect max coin limit
+  } else {
+    // Remove 10 coins for undoing a check-in, but don't go below 0
+    coins_change = -10;
+    user.hilop_coins = Math.max((user.hilop_coins || 0) + coins_change, 0);
+  }
+  
   await user.save();
   
   res.status(200).json({
     success: true,
-    message: 'Dosage checked-in successfully',
+    message: checked_in ? 'Dosage checked-in successfully' : 'Dosage check-in undone successfully',
     data: {
       dosage_tracking,
       hilop_coins: user.hilop_coins,
-      coins_earned: 10
+      coins_change: coins_change
     }
   });
 });
@@ -625,7 +687,7 @@ exports.deactivate_dosage_tracking = async_handler(async (req, res) => {
 });
 
 /**
- * @desc    Get calendar data with check-in status
+ * @desc    Get calendar data with check-in status (simplified response)
  * @route   GET /api/v1/dosage/calendar
  * @access  Private
  */
@@ -659,20 +721,15 @@ exports.get_calendar_data = async_handler(async (req, res) => {
     select: 'name images enable_dosage_reminders take_in_morning take_in_afternoon take_in_night'
   });
   
+  // Initialize simplified result structure
+  const simplified_calendar = [];
+  
   if (!dosage_tracking) {
     return res.status(200).json({
       success: true,
-      data: {
-        days: [],
-        products: [],
-        hilop_coins: 0,
-        total_coins: 2000
-      }
+      data: simplified_calendar
     });
   }
-  
-  // Get user for hilop coins data
-  const user = await User.findById(req.user.id, 'hilop_coins');
   
   // Get active products
   const active_products = dosage_tracking.products.filter(p => p.is_active);
@@ -682,23 +739,12 @@ exports.get_calendar_data = async_handler(async (req, res) => {
     ? active_products.filter(p => p.product._id.toString() === product_id)
     : active_products;
   
-  // Initialize result structure
-  const calendar_data = {
-    days: [],
-    products: [],
-    hilop_coins: user ? user.hilop_coins : 0,
-    total_coins: 2000
-  };
-  
   // Process each day in the range
   const current_date = new Date(start);
   while (current_date <= end) {
-    const day = {
-      date: new Date(current_date),
-      day_of_week: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][current_date.getDay()],
-      check_ins: [],
-      all_checked: true // Will set to false if any not checked
-    };
+    // Initialize counters for this day
+    let total_possible_check_ins = 0;
+    let completed_check_ins = 0;
     
     // Check each product for this day
     for (const product_tracking of products_to_include) {
@@ -714,48 +760,32 @@ exports.get_calendar_data = async_handler(async (req, res) => {
         ci.date.getTime() < current_date.getTime() + 24 * 60 * 60 * 1000
       );
       
-      // Check if all doses for this day are checked in
-      const all_checked_for_product = date_check_ins.length > 0 && 
-        date_check_ins.every(ci => ci.checked_in);
-      
-      // Add check-in data
+      // Count total possible and completed check-ins
       if (date_check_ins.length > 0) {
-        day.check_ins.push({
-          product_id: product._id,
-          product_name: product.name,
-          all_checked: all_checked_for_product,
-          details: date_check_ins
-        });
-        
-        // If any product's doses aren't all checked, the day isn't complete
-        if (!all_checked_for_product) {
-          day.all_checked = false;
-        }
+        total_possible_check_ins += date_check_ins.length;
+        completed_check_ins += date_check_ins.filter(ci => ci.checked_in).length;
       }
     }
     
-    calendar_data.days.push(day);
+    // Calculate percentage (avoid division by zero)
+    const percentage = total_possible_check_ins > 0 
+      ? Math.round((completed_check_ins / total_possible_check_ins) * 100) 
+      : 0;
+    
+    // Add simplified day data
+    simplified_calendar.push({
+      date: new Date(current_date).toISOString().split('T')[0], // Format as YYYY-MM-DD
+      day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][current_date.getDay()],
+      percentage
+    });
     
     // Move to next day
     current_date.setDate(current_date.getDate() + 1);
   }
   
-  // Add product information
-  calendar_data.products = products_to_include.map(tracking => ({
-    id: tracking.product._id,
-    name: tracking.product.name,
-    image: tracking.product.images && tracking.product.images.length > 0 ? 
-      tracking.product.images[0] : null,
-    tracking_id: dosage_tracking._id,
-    product_tracking_id: tracking._id,
-    morning: tracking.product.take_in_morning,
-    afternoon: tracking.product.take_in_afternoon,
-    night: tracking.product.take_in_night
-  }));
-  
   res.status(200).json({
     success: true,
-    data: calendar_data
+    data: simplified_calendar
   });
 });
 
