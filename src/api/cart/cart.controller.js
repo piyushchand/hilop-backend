@@ -68,8 +68,14 @@ exports.get_cart = async_handler(async (req, res) => {
   const coin_discount = coin_discount_result.discount_amount;
   const discount_percentage = coin_discount_result.discount_percentage;
 
-  // Calculate final total
-  const total_price = Math.max(0, subtotal - coin_discount);
+  // Get coupon discount if a coupon is applied
+  let coupon_discount = 0;
+  if (cart.coupon) {
+    coupon_discount = cart.coupon.discount_amount;
+  }
+
+  // Calculate final total with both coin and coupon discounts
+  const total_price = Math.max(0, subtotal - coin_discount - coupon_discount);
 
   res.status(200).json({
     success: true,
@@ -81,6 +87,8 @@ exports.get_cart = async_handler(async (req, res) => {
       coins_used: coins_used,
       coin_discount: coin_discount,
       discount_percentage: discount_percentage,
+      coupon: cart.coupon,
+      coupon_discount: coupon_discount,
       total_price: total_price,
       item_count: cart_items.length
     }
