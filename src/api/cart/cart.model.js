@@ -61,6 +61,11 @@ const CartSchema = new mongoose.Schema({
     type: CouponSchema,
     default: null
   },
+  selected_plan: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Plan',
+    default: null
+  },
   updated_at: {
     type: Date,
     default: Date.now

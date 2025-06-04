@@ -25,6 +25,7 @@ const weight_loss_tracking_routes = require('./weight_loss_tracking/weight_loss_
 const dosage_checkin_routes = require('./dosage/dosage_checkin.route');
 const diet_routes = require('./diet/diet.route');
 const call_booking_routes = require('./call_booking/call_booking.route');
+const plan_routes = require('./plan/plan.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -46,6 +47,7 @@ router.use('/weight-loss-tracking', weight_loss_tracking_routes);
 router.use('/dosage', dosage_checkin_routes);
 router.use('/diet', diet_routes);
 router.use('/call-bookings', call_booking_routes);
+router.use('/plans', plan_routes);
 
 // Health check route
 router.get('/health', (req, res) => {

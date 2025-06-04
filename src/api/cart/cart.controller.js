@@ -6,6 +6,7 @@ const { validationResult } = require('express-validator');
 const Cart = require('./cart.model');
 const User = require('../user/user.model');
 const Product = require('../product/product.model');
+const Plan = require('../plan/plan.model');
 const async_handler = require('../../../middleware/async');
 const mongoose = require('mongoose');
 const coin_service = require('../coin/coin_service');
@@ -17,10 +18,15 @@ const coin_service = require('../coin/coin_service');
  */
 exports.get_cart = async_handler(async (req, res) => {
   // Find user's cart or create a new one if it doesn't exist
-  let cart = await Cart.findOne({ user: req.user.id }).populate({
-    path: 'items.product',
-    select: 'name images price category is_active'
-  });
+  let cart = await Cart.findOne({ user: req.user.id })
+    .populate({
+      path: 'items.product',
+      select: 'name images price category is_active duration_days'
+    })
+    .populate({
+      path: 'selected_plan',
+      select: 'name months discount discount_type'
+    });
 
   if (!cart) {
     cart = await Cart.create({
@@ -35,6 +41,20 @@ exports.get_cart = async_handler(async (req, res) => {
 
   // Calculate total price and handle inactive products
   let subtotal = 0;
+  // Get cart-level selected plan if exists
+  const selected_plan = cart.selected_plan;
+  let plan_info = null;
+  
+  if (selected_plan) {
+    plan_info = {
+      id: selected_plan._id,
+      name: selected_plan.name,
+      months: selected_plan.months,
+      discount: selected_plan.discount,
+      discount_type: selected_plan.discount_type
+    };
+  }
+  
   const cart_items = cart.items.map(item => {
     const product = item.product;
     
@@ -43,16 +63,37 @@ exports.get_cart = async_handler(async (req, res) => {
       return null;
     }
     
-    const item_price = product.price.final_price * item.quantity;
+    let unit_price = product.price.final_price;
+    let months_quantity = item.quantity;
+    let item_price = unit_price * item.quantity;
+    
+    // Apply plan discount if a plan is selected at cart level
+    if (selected_plan) {
+      // Calculate discounted price based on plan
+      if (selected_plan.discount > 0) {
+        if (selected_plan.discount_type === 'percentage') {
+          unit_price = unit_price * (1 - (selected_plan.discount / 100));
+        } else {
+          unit_price = Math.max(0, unit_price - selected_plan.discount);
+        }
+      }
+      
+      // Calculate total price considering plan months
+      months_quantity = selected_plan.months * item.quantity;
+      item_price = unit_price * months_quantity;
+    }
+    
     subtotal += item_price;
     
     return {
       product_id: product._id,
       name: product.name,
       price: product.price,
+      discounted_unit_price: unit_price,
       images: product.images,
       category: product.category,
       quantity: item.quantity,
+      months_quantity: months_quantity,
       item_total: item_price
     };
   }).filter(item => item !== null);
@@ -89,6 +130,7 @@ exports.get_cart = async_handler(async (req, res) => {
       discount_percentage: discount_percentage,
       coupon: cart.coupon,
       coupon_discount: coupon_discount,
+      selected_plan: plan_info,
       total_price: total_price,
       item_count: cart_items.length
     }
@@ -112,7 +154,7 @@ exports.add_to_cart = async_handler(async (req, res) => {
 
   const { product_id, quantity } = req.body;
   
-  // Check if product exists and is active
+  // Verify product exists and is active
   const product = await Product.findOne({ _id: product_id, is_active: true });
   if (!product) {
     return res.status(404).json({
@@ -174,7 +216,7 @@ exports.update_cart_item = async_handler(async (req, res) => {
   }
 
   const { product_id } = req.params;
-  const { quantity } = req.body;
+  const { quantity, plan_id } = req.body;
 
   // Find user's cart
   const cart = await Cart.findOne({ user: req.user.id });
@@ -199,9 +241,26 @@ exports.update_cart_item = async_handler(async (req, res) => {
 
   // Update quantity
   cart.items[item_index].quantity = quantity;
+  
+  // If quantity changed and there's a plan applied to the cart, remove the plan
+  if (cart.selected_plan) {
+    cart.selected_plan = null;
+    console.log('Plan removed due to quantity change');
+  }
 
   // Save cart
   await cart.save();
+
+  // Get updated item with populated plan
+  const updated_cart = await Cart.findOne({ user: req.user.id })
+    .populate({
+      path: 'items.product',
+      select: 'name price'
+    });
+    
+  const updated_item = updated_cart.items.find(item => 
+    item.product._id.toString() === product_id
+  );
 
   res.status(200).json({
     success: true,
@@ -311,6 +370,114 @@ exports.toggle_use_coins = async_handler(async (req, res) => {
     message: `Hilop coins ${use_coins ? 'enabled' : 'disabled'} for checkout`,
     data: {
       use_coins: cart.use_coins
+    }
+  });
+});
+
+/**
+ * @desc    Apply plan to the entire cart
+ * @route   PUT /api/v1/cart/plan
+ * @access  Private
+ */
+exports.apply_cart_plan = async_handler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { plan_id } = req.body;
+
+  // Find user's cart and populate product information
+  let cart = await Cart.findOne({ user: req.user.id }).populate({
+    path: 'items.product',
+    select: 'duration_days'
+  });
+  
+  if (!cart) {
+    return res.status(404).json({
+      success: false,
+      message: 'Cart not found'
+    });
+  }
+  
+  // Store original quantities to report changes
+  const originalQuantities = {};
+  cart.items.forEach(item => {
+    originalQuantities[item.product._id] = item.quantity;
+  });
+  
+  // If plan_id is null, remove the plan
+  if (plan_id === null) {
+    cart.selected_plan = null;
+  } else {
+    // Verify plan exists and is active
+    const plan = await Plan.findOne({ _id: plan_id, is_active: true });
+    if (!plan) {
+      return res.status(404).json({
+        success: false,
+        message: 'Plan not found or is inactive'
+      });
+    }
+    
+    cart.selected_plan = plan_id;
+    
+    // Adjust quantities based on plan months and product duration
+    cart.items.forEach(item => {
+      if (item.product && item.product.duration_days) {
+        // Calculate how many months the current quantity represents
+        const productMonthQuantity = item.product.duration_days / 30;
+        
+        // Calculate new quantity based on plan months
+        // Example: If product lasts 30 days (1 month) and plan is 2 months,
+        // we need 2 of this product
+        const newQuantity = Math.max(1, Math.ceil(plan.months / productMonthQuantity));
+        
+        // Update the quantity
+        item.quantity = newQuantity;
+      }
+    });
+  }
+
+  // Save cart
+  await cart.save();
+  
+  // Get updated cart with populated plan and products
+  const updated_cart = await Cart.findOne({ user: req.user.id })
+    .populate({
+      path: 'selected_plan',
+      select: 'name months discount discount_type'
+    })
+    .populate({
+      path: 'items.product',
+      select: 'name'
+    });
+  
+  // Create a list of quantity changes
+  const quantityChanges = [];
+  if (plan_id !== null) {
+    updated_cart.items.forEach(item => {
+      const original = originalQuantities[item.product._id];
+      if (original !== item.quantity) {
+        quantityChanges.push({
+          product_id: item.product._id,
+          product_name: item.product.name,
+          original_quantity: original,
+          new_quantity: item.quantity
+        });
+      }
+    });
+  }
+  
+  res.status(200).json({
+    success: true,
+    message: plan_id ? 'Plan applied to cart' : 'Plan removed from cart',
+    data: {
+      selected_plan: updated_cart.selected_plan,
+      quantity_changes: quantityChanges
     }
   });
 });
