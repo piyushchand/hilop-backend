@@ -7,6 +7,7 @@ const Cart = require('./cart.model');
 const User = require('../user/user.model');
 const Product = require('../product/product.model');
 const Plan = require('../plan/plan.model');
+const Order = require('../order/order.model');
 const async_handler = require('../../../middleware/async');
 const mongoose = require('mongoose');
 const coin_service = require('../coin/coin_service');
@@ -17,6 +18,60 @@ const coin_service = require('../coin/coin_service');
  * @access  Private
  */
 exports.get_cart = async_handler(async (req, res) => {
+  // Find recently purchased products that are about to run out
+  const today = new Date();
+  const tenDaysFromNow = new Date();
+  tenDaysFromNow.setDate(today.getDate() + 10); // 10 days from now
+  
+  // First, find user's most recent completed orders
+  const recent_orders = await Order.find({
+    user: req.user.id,
+    status: 'delivered',
+    createdAt: { $lt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000) } // More than 10 days old
+  })
+  .sort({ createdAt: -1 })
+  .populate({
+    path: 'items.product',
+    select: 'name images price category is_active duration_days'
+  });
+  
+  // Extract products that are about to expire (10 days away)
+  const about_to_expire = [];
+  const products_to_add = new Map();
+  
+  if (recent_orders && recent_orders.length > 0) {
+    recent_orders.forEach(order => {
+      order.items.forEach(item => {
+        if (item.product && item.product.duration_days) {
+          // Calculate when this product will run out
+          const purchase_date = order.createdAt;
+          const expiry_date = new Date(purchase_date);
+          expiry_date.setDate(expiry_date.getDate() + item.product.duration_days);
+          
+          // Check if it will expire within the next 10 days
+          const days_until_expiry = Math.ceil((expiry_date - today) / (24 * 60 * 60 * 1000));
+          
+          if (days_until_expiry > 0 && days_until_expiry <= 10) {
+            // This product is about to run out, add to list if not already there
+            if (!products_to_add.has(item.product._id.toString())) {
+              products_to_add.set(item.product._id.toString(), {
+                product: item.product,
+                quantity: 1,
+                days_left: days_until_expiry
+              });
+              
+              about_to_expire.push({
+                product_id: item.product._id,
+                name: item.product.name,
+                days_left: days_until_expiry
+              });
+            }
+          }
+        }
+      });
+    });
+  }
+  
   // Find user's cart or create a new one if it doesn't exist
   let cart = await Cart.findOne({ user: req.user.id })
     .populate({
@@ -33,6 +88,51 @@ exports.get_cart = async_handler(async (req, res) => {
       user: req.user.id,
       items: []
     });
+  }
+
+  // Check which products to automatically add to cart
+  let cart_modified = false;
+  const added_products = [];
+  
+  // Only add products if they're not already in the cart
+  if (products_to_add.size > 0) {
+    const existing_product_ids = cart.items.map(item => 
+      item.product._id ? item.product._id.toString() : item.product.toString()
+    );
+    
+    for (const [product_id, product_info] of products_to_add.entries()) {
+      if (!existing_product_ids.includes(product_id)) {
+        // Add this product to cart automatically
+        cart.items.push({
+          product: product_id,
+          quantity: 1
+        });
+        
+        added_products.push({
+          product_id: product_id,
+          name: product_info.product.name,
+          days_left: product_info.days_left
+        });
+        
+        cart_modified = true;
+      }
+    }
+  }
+  
+  // Save the cart if we added any products
+  if (cart_modified) {
+    await cart.save();
+    
+    // Re-fetch cart with populated fields
+    cart = await Cart.findOne({ user: req.user.id })
+      .populate({
+        path: 'items.product',
+        select: 'name images price category is_active duration_days'
+      })
+      .populate({
+        path: 'selected_plan',
+        select: 'name months discount discount_type'
+      });
   }
 
   // Get user to check available coins
@@ -132,7 +232,8 @@ exports.get_cart = async_handler(async (req, res) => {
       coupon_discount: coupon_discount,
       selected_plan: plan_info,
       total_price: total_price,
-      item_count: cart_items.length
+      item_count: cart_items.length,
+      auto_added_products: added_products.length > 0 ? added_products : null
     }
   });
 });
