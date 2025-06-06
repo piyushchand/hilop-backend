@@ -24,7 +24,7 @@ const initialize_reminder_cron = () => {
       // Process dosage reminders
       try {
         const dosage_reminders_sent = await dosage_controller.process_dosage_reminders();
-        console.log(`Processed ${dosage_reminders_sent} dosage reminders`);
+        // console.log(`Processed ${dosage_reminders_sent} dosage reminders`);
       } catch (dosageError) {
         console.error('Error processing dosage reminders:', dosageError);
       }

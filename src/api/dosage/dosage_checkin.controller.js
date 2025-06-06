@@ -796,7 +796,7 @@ exports.get_calendar_data = async_handler(async (req, res) => {
  */
 exports.process_dosage_reminders = async () => {
   try {
-    console.log('Processing dosage reminders...');
+    // console.log('Processing dosage reminders...');
     
     const now = new Date();
     const today = new Date(now);
@@ -813,7 +813,7 @@ exports.process_dosage_reminders = async () => {
       select: 'fcm_token'
     });
     
-    console.log(`Found ${active_trackings.length} active dosage tracking records`);
+    // console.log(`Found ${active_trackings.length} active dosage tracking records`);
     
     let reminders_sent = 0;
     
@@ -930,7 +930,7 @@ exports.process_dosage_reminders = async () => {
       }
     }
     
-    console.log(`Sent ${reminders_sent} dosage reminders`);
+    // console.log(`Sent ${reminders_sent} dosage reminders`);
     return reminders_sent;
   } catch (error) {
     console.error('Error processing dosage reminders:', error);
