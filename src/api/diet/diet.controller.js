@@ -378,7 +378,8 @@ const toggleDietItem = async_handler(async (req, res) => {
       calories: plan_item.calories,
       is_checked: new_checked_status,
       checked_at: new_checked_status ? new Date() : null,
-      image: plan_item.image || ''
+      image: plan_item.image || '',
+      best_choice: plan_item.best_choice || false
     };
     
     diet_log.meal_times[meal_time_idx].items.push(new_item);
@@ -507,7 +508,8 @@ const addDietLogItem = async_handler(async (req, res) => {
     calories: plan_item.calories,
     is_checked: true,
     checked_at: new Date(),
-    image: plan_item.image || ''
+    image: plan_item.image || '',
+    best_choice: plan_item.best_choice || false
   };
   
   diet_log.meal_times[meal_time_idx].items.push(new_item);
@@ -600,6 +602,33 @@ const clearDietLog = async_handler(async (req, res, next) => {
   });
 });
 
+/**
+ * @desc    Upload diet image to S3
+ * @route   POST /api/v1/diet/upload
+ * @access  Private
+ */
+const upload_diet_image = async_handler(async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({
+      success: false,
+      message: 'No image uploaded'
+    });
+  }
+
+  const file_data = req.uploaded_files[0];
+
+  res.status(200).json({
+    success: true,
+    data: {
+      key: file_data.key,
+      url: file_data.url,
+      original_name: file_data.original_name,
+      mime_type: file_data.mime_type,
+      size: file_data.size
+    }
+  });
+});
+
 module.exports = {
   getDietPlan,
   updateDietPlan,
@@ -607,5 +636,6 @@ module.exports = {
   getUserDietLogs,
   getDietLogByDate,
   toggleDietItem,
-  clearDietLog
+  clearDietLog,
+  upload_diet_image
 };

@@ -11,8 +11,11 @@ const {
   toggleDietItem,
   addDietLogItem,
   removeDietLogItem,
-  clearDietLog
+  clearDietLog,
+  upload_diet_image
 } = require('./diet.controller');
+
+const { upload_single } = require('../../../config/s3');
 
 const { protect, authorize } = require('../../../middleware/auth');
 
@@ -34,5 +37,13 @@ router
 
 router.route('/logs/:date')
   .get(protect, getDietLogByDate);
+
+// Diet image upload route
+router.route('/upload')
+  .post(protect, (req, res, next) => {
+    // Set entity type as 'diet' for S3 folder structure
+    req.params.entity_type = 'diet';
+    next();
+  }, upload_single('image'), upload_diet_image);
 
 module.exports = router;

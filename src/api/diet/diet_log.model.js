@@ -33,6 +33,10 @@ const ConsumedItemSchema = new mongoose.Schema({
   image: {
     type: String,
     default: ''
+  },
+  best_choice: {
+    type: Boolean,
+    default: false
   }
 }, { timestamps: false });
 
