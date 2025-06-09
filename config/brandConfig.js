@@ -53,6 +53,11 @@ const brandConfig = {
     privacy: 'https://www.hilop.com/privacy'
   },
   
+  // Product settings
+  product: {
+    auto_add_threshold_days: 15  // Days before product expiry to trigger auto-add to cart
+  },
+  
   // Invoice specific settings
   invoice: {
     prefix: 'INV-',

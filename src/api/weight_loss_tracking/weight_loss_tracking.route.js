@@ -9,8 +9,7 @@ const {
   upload_middleware,
   add_entry,
   get_tracking,
-  delete_entry,
-  check_eligibility
+  delete_entry
 } = require('./weight_loss_tracking.controller');
 
 // All routes require authentication
@@ -24,8 +23,5 @@ router.get('/', get_tracking);
 
 // Delete a tracking entry
 router.delete('/entries/:entry_id', delete_entry);
-
-// Check if user is eligible for weight loss tracking
-router.get('/eligibility', check_eligibility);
 
 module.exports = router;

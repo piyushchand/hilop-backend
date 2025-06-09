@@ -11,6 +11,7 @@ const Order = require('../order/order.model');
 const async_handler = require('../../../middleware/async');
 const mongoose = require('mongoose');
 const coin_service = require('../coin/coin_service');
+const brandConfig = require('../../../config/brandConfig');
 
 /**
  * @desc    Get user's cart with product details
@@ -20,14 +21,15 @@ const coin_service = require('../coin/coin_service');
 exports.get_cart = async_handler(async (req, res) => {
   // Find recently purchased products that are about to run out
   const today = new Date();
-  const tenDaysFromNow = new Date();
-  tenDaysFromNow.setDate(today.getDate() + 10); // 10 days from now
+  const threshold_days = brandConfig.product?.auto_add_threshold_days || 15;
+  const threshold_date = new Date();
+  threshold_date.setDate(today.getDate() + threshold_days); // Default to 15 days if not configured
   
   // First, find user's most recent completed orders
   const recent_orders = await Order.find({
     user: req.user.id,
     status: 'delivered',
-    createdAt: { $lt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000) } // More than 10 days old
+    createdAt: { $lt: new Date(Date.now() - threshold_days * 24 * 60 * 60 * 1000) } // More than threshold days old
   })
   .sort({ createdAt: -1 })
   .populate({
@@ -35,41 +37,74 @@ exports.get_cart = async_handler(async (req, res) => {
     select: 'name images price category is_active duration_days'
   });
   
-  // Extract products that are about to expire (10 days away)
+  // Extract products that are about to expire (within threshold days)
   const about_to_expire = [];
   const products_to_add = new Map();
+  const product_expiry_map = new Map(); // Map to track product expiration dates with quantities
   
   if (recent_orders && recent_orders.length > 0) {
+    // First, gather all product expiry information across all orders
     recent_orders.forEach(order => {
       order.items.forEach(item => {
         if (item.product && item.product.duration_days) {
-          // Calculate when this product will run out
+          const product_id = item.product._id.toString();
           const purchase_date = order.createdAt;
+          const quantity = item.quantity || 1; // Default to 1 if quantity is not available
+          
+          // Calculate total duration based on quantity (e.g., 2 products with 30 days = 60 days)
+          const total_duration = item.product.duration_days * quantity;
+          
+          // Calculate expiry date based on total duration
           const expiry_date = new Date(purchase_date);
-          expiry_date.setDate(expiry_date.getDate() + item.product.duration_days);
+          expiry_date.setDate(expiry_date.getDate() + total_duration);
           
-          // Check if it will expire within the next 10 days
-          const days_until_expiry = Math.ceil((expiry_date - today) / (24 * 60 * 60 * 1000));
-          
-          if (days_until_expiry > 0 && days_until_expiry <= 10) {
-            // This product is about to run out, add to list if not already there
-            if (!products_to_add.has(item.product._id.toString())) {
-              products_to_add.set(item.product._id.toString(), {
-                product: item.product,
-                quantity: 1,
-                days_left: days_until_expiry
-              });
-              
-              about_to_expire.push({
-                product_id: item.product._id,
-                name: item.product.name,
-                days_left: days_until_expiry
-              });
+          // Check if we already have an expiry date for this product from another order
+          if (product_expiry_map.has(product_id)) {
+            const existing_expiry = product_expiry_map.get(product_id);
+            // Only update if this expiry date is later than what we already have
+            if (expiry_date > existing_expiry) {
+              product_expiry_map.set(product_id, expiry_date);
             }
+          } else {
+            product_expiry_map.set(product_id, expiry_date);
           }
         }
       });
     });
+    
+    // Now check all product expiry dates against the threshold
+    for (const [product_id, expiry_date] of product_expiry_map.entries()) {
+      const days_until_expiry = Math.ceil((expiry_date - today) / (24 * 60 * 60 * 1000));
+      
+      if (days_until_expiry > 0 && days_until_expiry <= threshold_days) {
+        // Find the product in one of the orders to get its details
+        for (const order of recent_orders) {
+          for (const item of order.items) {
+            if (item.product && item.product._id.toString() === product_id) {
+              // This product is about to run out, add to list if not already there
+              if (!products_to_add.has(product_id)) {
+                products_to_add.set(product_id, {
+                  product: item.product,
+                  quantity: 1,
+                  days_left: days_until_expiry
+                });
+                
+                about_to_expire.push({
+                  product_id: item.product._id,
+                  name: item.product.name,
+                  days_left: days_until_expiry
+                });
+                
+                break; // Found what we needed, no need to continue this inner loop
+              }
+            }
+          }
+          
+          // If we've added this product, no need to check other orders
+          if (products_to_add.has(product_id)) break;
+        }
+      }
+    }
   }
   
   // Find user's cart or create a new one if it doesn't exist

@@ -27,6 +27,7 @@ const diet_routes = require('./diet/diet.route');
 const call_booking_routes = require('./call_booking/call_booking.route');
 const plan_routes = require('./plan/plan.route');
 const help_support_routes = require('./help_support/help_support.route');
+const eligibility_routes = require('./eligibility/eligibility.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -50,6 +51,7 @@ router.use('/diet', diet_routes);
 router.use('/call-bookings', call_booking_routes);
 router.use('/plans', plan_routes);
 router.use('/help-support', help_support_routes);
+router.use('/eligibility', eligibility_routes);
 
 // Health check route
 router.get('/health', (req, res) => {

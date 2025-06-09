@@ -210,57 +210,11 @@ const delete_entry = async_handler(async (req, res) => {
   }
 });
 
-/**
- * Check if user has purchased and received weight loss products
- * @route GET /api/v1/weight-loss-tracking/eligibility
- * @access Private
- */
-const check_eligibility = async_handler(async (req, res) => {
-  const user_id = req.user.id;
-  
-  // Find orders that have been delivered to the user
-  const delivered_orders = await Order.find({
-    user: user_id,
-    status: 'delivered',
-    'payment.status': 'completed'
-  }).populate({
-    path: 'items.product',
-    select: 'supports_progress_tracking name'
-  });
-  
-  // Check if any of the delivered orders contain weight loss products
-  let eligible = false;
-  let eligible_products = [];
-  
-  for (const order of delivered_orders) {
-    for (const item of order.items) {
-      // Skip if product reference is null or undefined
-      if (!item.product) continue;
-      
-      // Check if this product supports progress tracking
-      if (item.product.supports_progress_tracking) {
-        eligible = true;
-        eligible_products.push({
-          product_id: item.product._id,
-          product_name: item.product.name,
-          order_number: order.order_number,
-          order_date: order.createdAt
-        });
-      }
-    }
-  }
-  
-  res.status(200).json({
-    success: true,
-    eligible: eligible,
-    eligible_products: eligible_products
-  });
-});
+
 
 module.exports = {
   upload_middleware,
   add_entry,
   get_tracking,
-  delete_entry,
-  check_eligibility
+  delete_entry
 };
