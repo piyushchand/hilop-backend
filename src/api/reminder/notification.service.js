@@ -76,7 +76,7 @@ exports.process_pending_reminders = async () => {
   try {
     // Get all reminders that need notifications
     const pending_reminders = await reminder_service.get_pending_reminders();
-    console.log(`Found ${pending_reminders.length} pending reminders to process`);
+    // console.log(`Found ${pending_reminders.length} pending reminders to process`);
 
     // Process each reminder
     const results = [];

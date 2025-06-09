@@ -15,11 +15,11 @@ const initialize_reminder_cron = () => {
   // Format: '* * * * *' (minute, hour, day of month, month, day of week)
   cron.schedule('* * * * *', async () => {
     try {
-      console.log(`Running medication reminder check: ${new Date().toISOString()}`);
+      // console.log(`Running medication reminder check: ${new Date().toISOString()}`);
       
       // Process regular reminders
       const result = await notification_service.process_pending_reminders();
-      console.log(`Processed ${result.processed} reminders`);
+      // console.log(`Processed ${result.processed} reminders`);
       
       // Process dosage reminders
       try {
