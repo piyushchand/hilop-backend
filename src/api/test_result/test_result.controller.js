@@ -3,6 +3,7 @@ const TestResult = require('./test_result.model');
 const Test = require('../test/test.model');
 const Product = require('../product/product.model');
 const Cart = require('../cart/cart.model');
+const TreatmentPlan = require('../treatment_plan/treatment_plan.model');
 const asyncHandler = require('../../../middleware/async');
 const mongoose = require('mongoose');
 
@@ -242,7 +243,7 @@ exports.complete_test = asyncHandler(async (req, res) => {
     is_active: true
   });
     
-    // If we have products with matching BMI ranges, add them to the user's cart
+    // If we have products with matching BMI ranges, create treatment plans and add one product to the cart
   if (test_specific_products.length > 0) {
     // Get or create user's cart
     let cart = await Cart.findOne({ user: user_id });
@@ -252,7 +253,7 @@ exports.complete_test = asyncHandler(async (req, res) => {
     
     // Process each product
     for (const product of test_specific_products) {
-      let product_count = 1; // Default quantity
+      let total_count = 1; // Default treatment plan quantity
       let recommendation_type = 'test_specific';
       
       // If product has BMI recommendations and we have BMI data, check for matches
@@ -262,32 +263,53 @@ exports.complete_test = asyncHandler(async (req, res) => {
         );
         
         if (matching_range) {
-          product_count = matching_range.count;
+          total_count = matching_range.count;
           recommendation_type = 'bmi_based';
         }
       }
+      
+      // Get the product image URL (first one if available)
+      const image_url = product.image_urls && product.image_urls.length > 0 ? product.image_urls[0] : null;
+      
+      // Default dosage schedule (can be updated later)
+      const dosage_schedule = total_count <= 1 ? '1' : total_count <= 2 ? '1-0-1' : '1-1-1';
+      
+      // Create a treatment plan for this product
+      const treatment_plan = await TreatmentPlan.create({
+        user_id,
+        product_id: product._id,
+        test_result_id: test_result._id,
+        total_count,
+        image_url,
+        dosage_schedule
+      });
       
       // Add to recommended products list for response
       recommended_products.push({
         _id: product._id,
         name: product.name,
-        count_added: product_count,
-        recommendation_type: recommendation_type
+        treatment_plan_id: treatment_plan._id,
+        total_count,
+        purchased_count: 0,
+        dosage_schedule,
+        recommendation_type
       });
       
+      // Add only one of the product to the cart regardless of the total count needed
       // Check if product already exists in cart
       const existing_item_index = cart.items.findIndex(
         item => item.product.toString() === product._id.toString()
       );
       
       if (existing_item_index !== -1) {
-        // Update quantity if product already in cart
-        cart.items[existing_item_index].quantity += product_count;
+        // Update quantity if product already in cart (increment by 1)
+        cart.items[existing_item_index].quantity += 1;
       } else {
-        // Add new product to cart
+        // Add new product to cart with quantity 1
         cart.items.push({
           product: product._id,
-          quantity: product_count
+          quantity: 1,
+          treatment_plan_id: treatment_plan._id  // Reference to the treatment plan
         });
       }
     }
@@ -304,7 +326,8 @@ exports.complete_test = asyncHandler(async (req, res) => {
       is_completed: test_result.is_completed,
       answers_count: test_result.answers.length,
       bmi_value: test_result.bmi_data?.bmi_value || null,
-      recommended_products: recommended_products
+      recommended_products: recommended_products,
+      treatment_plans: await TreatmentPlan.find({ user_id, test_result_id: test_result._id })
     }
   });
 });

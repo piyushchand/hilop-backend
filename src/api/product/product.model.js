@@ -80,6 +80,9 @@ const ProductSchema = new mongoose.Schema({
   label: {
     type: TranslatedString
   },
+  for: {
+    type: TranslatedString
+  },
   description: {
     type: TranslatedString,
     required: true

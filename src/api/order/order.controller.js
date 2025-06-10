@@ -9,6 +9,7 @@ const Cart = require('../cart/cart.model');
 const User = require('../user/user.model');
 const Product = require('../product/product.model');
 const DosageCheckin = require('../dosage/dosage_checkin.model');
+const TreatmentPlan = require('../treatment_plan/treatment_plan.model');
 const async_handler = require('../../../middleware/async');
 const reminder_service = require('../reminder/reminder.service');
 const coin_service = require('../coin/coin_service');
@@ -151,6 +152,13 @@ exports.create_order = async_handler(async (req, res) => {
       payment.razorpay_signature = razorpay_signature;
     }
 
+    // Clear the cart after successful order creation
+    await Cart.findOneAndUpdate(
+      { user: user_id },
+      { $set: { items: [], coupon: null, use_coins: false, selected_plan: null } },
+      { session }
+    );
+
     // Create order
     const order = new Order({
       user: user_id,
@@ -210,6 +218,9 @@ exports.create_order = async_handler(async (req, res) => {
     // Initialize dosage tracking for eligible products
     await initialize_dosage_tracking_for_order(order, user_id);
 
+    // Update treatment plan progress if applicable
+    await update_treatment_plan_progress(cart.items, user_id, order._id);
+
     res.status(201).json({
       success: true,
       message: 'Order created successfully',
@@ -234,6 +245,60 @@ exports.create_order = async_handler(async (req, res) => {
     });
   }
 });
+
+/**
+ * Helper function to initialize dosage tracking for eligible products in an order
+ * @param {Object} order - The order object
+ * @param {String} user_id - The user ID
+ */
+/**
+ * Helper function to update treatment plan progress when an order is placed
+ * @param {Array} cart_items - Cart items from the order
+ * @param {String} user_id - The user ID
+ * @param {String} order_id - The order ID
+ */
+const update_treatment_plan_progress = async (cart_items, user_id, order_id) => {
+  try {
+    // Filter cart items that have treatment plans
+    const items_with_treatment_plans = cart_items.filter(item => item.treatment_plan_id);
+    
+    if (items_with_treatment_plans.length === 0) {
+      console.log(`No items with treatment plans in order ${order_id}`);
+      return;
+    }
+    
+    console.log(`Found ${items_with_treatment_plans.length} items with treatment plans in order ${order_id}`);
+    
+    // Update each treatment plan
+    for (const item of items_with_treatment_plans) {
+      const treatment_plan_id = item.treatment_plan_id;
+      const quantity = item.quantity;
+      
+      // Find the treatment plan
+      const treatment_plan = await TreatmentPlan.findOne({
+        _id: treatment_plan_id,
+        user_id: user_id,
+        is_completed: false
+      });
+      
+      if (treatment_plan) {
+        // Update purchased count
+        treatment_plan.purchased_count += quantity;
+        
+        // Check if the treatment plan is now completed
+        if (treatment_plan.purchased_count >= treatment_plan.total_count) {
+          treatment_plan.is_completed = true;
+        }
+        
+        await treatment_plan.save();
+        console.log(`Updated treatment plan ${treatment_plan_id} for product ${treatment_plan.product_id}: ${treatment_plan.purchased_count}/${treatment_plan.total_count}`);
+      }
+    }
+  } catch (error) {
+    // Log error but don't fail the order creation process
+    console.error('Error updating treatment plans:', error);
+  }
+};
 
 /**
  * Helper function to initialize dosage tracking for eligible products in an order

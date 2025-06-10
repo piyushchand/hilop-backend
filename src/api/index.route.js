@@ -28,6 +28,7 @@ const call_booking_routes = require('./call_booking/call_booking.route');
 const plan_routes = require('./plan/plan.route');
 const help_support_routes = require('./help_support/help_support.route');
 const eligibility_routes = require('./eligibility/eligibility.route');
+const treatment_plan_routes = require('./treatment_plan/treatment_plan.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -52,6 +53,7 @@ router.use('/call-bookings', call_booking_routes);
 router.use('/plans', plan_routes);
 router.use('/help-support', help_support_routes);
 router.use('/eligibility', eligibility_routes);
+router.use('/treatment-plans', treatment_plan_routes);
 
 // Health check route
 router.get('/health', (req, res) => {

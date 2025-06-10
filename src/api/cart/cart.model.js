@@ -15,6 +15,11 @@ const CartItemSchema = new mongoose.Schema({
     type: Number,
     required: [true, 'Quantity is required'],
     min: [1, 'Quantity must be at least 1']
+  },
+  treatment_plan_id: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'TreatmentPlan',
+    default: null
   }
 }, { _id: false });
 
