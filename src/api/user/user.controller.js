@@ -41,7 +41,8 @@ exports.get_profile = async_handler(async (req, res) => {
       birthdate: user_data.birthdate,
       gender: user_data.gender,
       profile_image: user_data.profile_image,
-      is_verified: user_data.is_verified
+      is_verified: user_data.is_verified,
+      hilop_coins: user_data.hilop_coins
     }
   });
 });
