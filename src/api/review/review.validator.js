@@ -40,7 +40,14 @@ const pagination_validation = [
     .isMongoId().withMessage('Invalid product ID format')
 ];
 
+const product_filter_validation = [
+  query('product')
+    .optional()
+    .isMongoId().withMessage('Invalid product ID format')
+];
+
 module.exports = {
   create_review_validation,
+  product_filter_validation,
   pagination_validation
 };

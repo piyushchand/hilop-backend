@@ -3,6 +3,7 @@
  * Handles review creation and retrieval operations
  */
 const { validationResult } = require('express-validator');
+const mongoose = require('mongoose');
 const Review = require('./review.model');
 const User = require('../user/user.model');
 const async_handler = require('../../../middleware/async');
@@ -56,6 +57,13 @@ exports.get_reviews = async_handler(async (req, res) => {
   // Add product filter if provided
   if (req.query.product) {
     query_conditions.product = req.query.product;
+  }
+  
+  // Add featured filter if provided
+  if (req.query.featured === 'true') {
+    query_conditions.is_featured = true;
+  } else if (req.query.featured === 'false') {
+    query_conditions.is_featured = false;
   }
 
   // Get total count for pagination info

@@ -26,6 +26,10 @@ const ReviewSchema = new mongoose.Schema({
     required: [true, 'Please provide a review description'],
     trim: true,
     maxlength: [500, 'Description cannot be more than 500 characters']
+  },
+  is_featured: {
+    type: Boolean,
+    default: false
   }
 }, {
   timestamps: true
@@ -34,5 +38,6 @@ const ReviewSchema = new mongoose.Schema({
 // Add indexes for efficient querying
 ReviewSchema.index({ user: 1, createdAt: -1 });
 ReviewSchema.index({ product: 1, createdAt: -1 });
+ReviewSchema.index({ is_featured: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Review', ReviewSchema);
