@@ -17,7 +17,7 @@ exports.list = async (req, res, next) => {
       .sort({ _id: 1 })
       .populate({
         path: 'product',
-        select: 'name images price category is_active'
+        select: 'name images for price category is_active'
       })
       .lean();
     
