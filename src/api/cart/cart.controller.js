@@ -11,7 +11,7 @@ const Order = require('../order/order.model');
 const async_handler = require('../../../middleware/async');
 const mongoose = require('mongoose');
 const coin_service = require('../coin/coin_service');
-const brandConfig = require('../../../config/brandConfig');
+const { get_company_data } = require('../../../utils/companyService');
 
 /**
  * @desc    Get user's cart with product details
@@ -21,7 +21,8 @@ const brandConfig = require('../../../config/brandConfig');
 exports.get_cart = async_handler(async (req, res) => {
   // Find recently purchased products that are about to run out
   const today = new Date();
-  const threshold_days = brandConfig.product?.auto_add_threshold_days || 15;
+  const company_data = await get_company_data();
+  const threshold_days = company_data.product?.auto_add_threshold_days || 15;
   const threshold_date = new Date();
   threshold_date.setDate(today.getDate() + threshold_days); // Default to 15 days if not configured
   

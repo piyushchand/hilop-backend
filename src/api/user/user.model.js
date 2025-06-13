@@ -49,8 +49,8 @@ const UserSchema = new mongoose.Schema({
   hilop_coins: {
     type: Number,
     default: 0,
-    min: [0, 'Hilop coins cannot be negative'],
-    max: [2000, 'Hilop coins cannot exceed 2000']
+    min: [0, 'Hilop coins cannot be negative']
+    // Max value is now managed dynamically by the company configuration
   },
   google_id: {
     type: String,

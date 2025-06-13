@@ -461,9 +461,10 @@ const process_successful_payment = async (payment) => {
           };
         });
         
-        // Get doctor information from brand config
-        const brandConfig = require('../../../config/brandConfig');
-        const doctor_info = brandConfig.doctor || {};
+        // Get doctor information from company service
+        const { get_company_data } = require('../../../utils/companyService');
+        const company_data = await get_company_data();
+        const doctor_info = company_data.doctor || {};
         
         // Create the prescription with user details and doctor information
         await Prescription.create({

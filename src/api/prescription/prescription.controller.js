@@ -8,7 +8,7 @@ const Prescription = require('./prescription.model');
 const Order = require('../order/order.model');
 const User = require('../user/user.model');
 const Product = require('../product/product.model');
-const brandConfig = require('../../../config/brandConfig');
+const { get_company_data } = require('../../../utils/companyService');
 const mongoose = require('mongoose');
 
 /**
@@ -89,6 +89,9 @@ exports.getPrescriptionByOrderId = asyncHandler(async (req, res, next) => {
     (today.getMonth() < birthdate.getMonth() || 
     (today.getMonth() === birthdate.getMonth() && today.getDate() < birthdate.getDate()) ? 1 : 0);
 
+  // Get company data
+  const company_data = await get_company_data();
+
   // Format the response
   const response = {
     prescription_id: prescription._id,
@@ -101,10 +104,10 @@ exports.getPrescriptionByOrderId = asyncHandler(async (req, res, next) => {
       mobile_number: prescription.user.mobile_number
     },
     doctor: {
-      name: brandConfig.doctor.name,
-      degree: brandConfig.doctor.degree,
-      registration_number: brandConfig.doctor.registration_number,
-      signature_image: brandConfig.doctor.signature_image
+      name: company_data.doctor.name,
+      degree: company_data.doctor.degree,
+      registration_number: company_data.doctor.registration_number,
+      signature_image: company_data.doctor.signature_image
     },
     medications: prescription.items.map(item => ({
       name: item.name,
@@ -179,6 +182,9 @@ exports.getPrescriptionById = asyncHandler(async (req, res, next) => {
     (today.getMonth() < birthdate.getMonth() || 
     (today.getMonth() === birthdate.getMonth() && today.getDate() < birthdate.getDate()) ? 1 : 0);
 
+  // Get company data
+  const company_data = await get_company_data();
+
   // Format the response
   const response = {
     prescription_id: prescription._id,
@@ -191,10 +197,10 @@ exports.getPrescriptionById = asyncHandler(async (req, res, next) => {
       mobile_number: prescription.user.mobile_number
     },
     doctor: {
-      name: brandConfig.doctor.name,
-      degree: brandConfig.doctor.degree,
-      registration_number: brandConfig.doctor.registration_number,
-      signature_image: brandConfig.doctor.signature_image
+      name: company_data.doctor.name,
+      degree: company_data.doctor.degree,
+      registration_number: company_data.doctor.registration_number,
+      signature_image: company_data.doctor.signature_image
     },
     medications: prescription.items.map(item => ({
       name: item.name,

@@ -10,6 +10,8 @@ const Product = require('../product/product.model');
 const Order = require('../order/order.model');
 const User = require('../user/user.model');
 const firebase = require('../../../config/firebase');
+const { get_company_data } = require('../../../utils/companyService');
+const coin_service = require('../coin/coin_service');
 
 /**
  * @desc    Initialize dosage tracking for a product from an order
@@ -489,29 +491,41 @@ exports.check_in_dosage = async_handler(async (req, res) => {
   
   await dosage_tracking.save();
   
-  // Find user to manage Hilop coins
-  const user = await User.findById(req.user.id);
+  // Get company configuration for coin settings
+  const company_data = await get_company_data();
+  const daily_reward = company_data.coins?.daily_check_in_reward || 5;
+  let coin_result = {};
   let coins_change = 0;
   
-  // Add or remove Hilop coins based on check-in status
+  // Add or remove Hilop coins based on check-in status using the coin service
   if (checked_in) {
-    // Add 10 coins for checking in
-    coins_change = 10;
-    user.hilop_coins = Math.min((user.hilop_coins || 0) + coins_change, 2000); // Respect max coin limit
+    // Add coins for checking in based on company configuration
+    coins_change = daily_reward;
+    coin_result = await coin_service.add_coins(req.user.id, daily_reward);
   } else {
-    // Remove 10 coins for undoing a check-in, but don't go below 0
-    coins_change = -10;
-    user.hilop_coins = Math.max((user.hilop_coins || 0) + coins_change, 0);
+    // Remove coins for undoing a check-in, but don't go below 0
+    coins_change = -daily_reward;
+    // Find user to deduct coins
+    const user = await User.findById(req.user.id);
+    if (user) {
+      // Deduct coins but don't go below 0
+      const new_balance = Math.max((user.hilop_coins || 0) + coins_change, 0);
+      user.hilop_coins = new_balance;
+      await user.save();
+      coin_result = {
+        success: true,
+        current_balance: new_balance,
+        coins_added: coins_change
+      };
+    }
   }
-  
-  await user.save();
   
   res.status(200).json({
     success: true,
     message: checked_in ? 'Dosage checked-in successfully' : 'Dosage check-in undone successfully',
     data: {
       dosage_tracking,
-      hilop_coins: user.hilop_coins,
+      hilop_coins: coin_result.current_balance || 0,
       coins_change: coins_change
     }
   });

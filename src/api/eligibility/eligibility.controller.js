@@ -4,7 +4,7 @@
  */
 const Order = require('../order/order.model');
 const Prescription = require('../prescription/prescription.model');
-const brandConfig = require('../../../config/brandConfig');
+const { get_company_data } = require('../../../utils/companyService');
 const async_handler = require('../../../middleware/async');
 
 /**
@@ -30,8 +30,9 @@ const check_eligibility = async_handler(async (req, res) => {
   let diet_tracking_eligible = false;
   let next_kit = false;
   
-  // Get the threshold days from config
-  const threshold_days = brandConfig.product?.auto_add_threshold_days || 15;
+  // Get the threshold days from company data
+  const company_data = await get_company_data();
+  const threshold_days = company_data.product?.auto_add_threshold_days || 15;
   const today = new Date();
   
   // Track products by their IDs to handle multiple quantities across orders

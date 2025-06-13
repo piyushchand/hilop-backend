@@ -29,6 +29,7 @@ const plan_routes = require('./plan/plan.route');
 const help_support_routes = require('./help_support/help_support.route');
 const eligibility_routes = require('./eligibility/eligibility.route');
 const treatment_plan_routes = require('./treatment_plan/treatment_plan.route');
+const company_routes = require('./company/company.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -49,6 +50,7 @@ router.use('/prescriptions', prescription_routes);
 router.use('/weight-loss-tracking', weight_loss_tracking_routes);
 router.use('/dosage', dosage_checkin_routes);
 router.use('/diet', diet_routes);
+router.use('/company', company_routes);
 router.use('/call-bookings', call_booking_routes);
 router.use('/plans', plan_routes);
 router.use('/help-support', help_support_routes);

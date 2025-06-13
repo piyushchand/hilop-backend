@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { format } = require('date-fns');
 const axios = require('axios');
-const brandConfig = require('../config/brandConfig');
+const { get_company_data } = require('./companyService');
 
 /**
  * Download an image from a URL
@@ -32,10 +32,13 @@ const downloadImage = async (url) => {
  */
 const generateInvoice = async (order, stream) => {
   try {
+    // Get company data
+    const company_data = await get_company_data();
+    
     // Download the logo if available
     let logoImage = null;
-    if (brandConfig.logo && brandConfig.logo.url) {
-      logoImage = await downloadImage(brandConfig.logo.url);
+    if (company_data.logo && company_data.logo.url) {
+      logoImage = await downloadImage(company_data.logo.url);
     }
     
     return new Promise((resolve, reject) => {
@@ -46,7 +49,7 @@ const generateInvoice = async (order, stream) => {
           margin: 50,
           info: {
             Title: `Invoice - ${order.order_number}`,
-            Author: brandConfig.name,
+            Author: company_data.name,
             Subject: 'Order Invoice',
           }
         });
@@ -103,14 +106,14 @@ const addHeader = (doc, order, logoImage) => {
   if (logoImage) {
     // Add logo image
     doc.image(logoImage, 50, 45, { 
-      width: brandConfig.logo.width || 150,
-      height: brandConfig.logo.height || 50
+      width: company_data.logo.width || 150,
+      height: company_data.logo.height || 50
     });
   } else {
     // Fallback to text if logo can't be loaded
     doc.fontSize(20)
        .font('Helvetica-Bold')
-       .text(brandConfig.name, 50, 50, { align: 'left' });
+       .text(company_data.name, 50, 50, { align: 'left' });
   }
   
   // Invoice title
@@ -337,14 +340,14 @@ const addFooter = (doc) => {
   // Footer text - make more compact
   doc.fontSize(9)
      .font('Helvetica')
-     .text(brandConfig.invoice.footer.text, 50, y, { align: 'center', width: 500 })
-     .text(brandConfig.invoice.footer.subtext, 50, y + 12, { align: 'center', width: 500 })
-     .text(`Email: ${brandConfig.email} | Phone: ${brandConfig.phone} | Website: ${brandConfig.website}`, 50, y + 24, { align: 'center', width: 500 });
+     .text(company_data.invoice.footer.text, 50, y, { align: 'center', width: 500 })
+     .text(company_data.invoice.footer.subtext, 50, y + 12, { align: 'center', width: 500 })
+     .text(`Email: ${company_data.email} | Phone: ${company_data.phone} | Website: ${company_data.website}`, 50, y + 24, { align: 'center', width: 500 });
   
   // Add legal information right below contact info
   y += 40;
   doc.fontSize(8)
-     .text(brandConfig.legal.companyRegistration + ' | ' + brandConfig.legal.gst, 50, y, { align: 'center', width: 500 });
+     .text(company_data.legal.company_registration + ' | ' + company_data.legal.gst, 50, y, { align: 'center', width: 500 });
 };
 
 module.exports = {
