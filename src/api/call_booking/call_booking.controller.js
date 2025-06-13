@@ -1,4 +1,5 @@
 const CallBooking = require('./call_booking.model');
+const TimeSlot = require('./time_slot.model');
 const async_handler = require('../../../middleware/async');
 const ErrorResponse = require('../../../utils/errorResponse');
 
@@ -7,17 +8,62 @@ const ErrorResponse = require('../../../utils/errorResponse');
  * @route   POST /api/v1/call-bookings
  * @access  Public
  */
-const create_call_booking = async_handler(async (req, res) => {
-  // Create new call booking
+const create_call_booking = async_handler(async (req, res, next) => {
+  // Validate required booking fields
+  if (!req.body.booking_date || !req.body.time_slot) {
+    return next(new ErrorResponse('Please provide both booking date and time slot', 400));
+  }
+
+  // Check if the selected time slot exists and is available on the requested date
+  const time_slot = await TimeSlot.findById(req.body.time_slot);
+  if (!time_slot) {
+    return next(new ErrorResponse('Selected time slot not found', 404));
+  }
+
+  // Parse booking date from dd-mm-yyyy format
+  let booking_date;
+  
+  try {
+    // Parse date from DD-MM-YYYY format
+    const [day, month, year] = req.body.booking_date.split('-').map(Number);
+    booking_date = new Date(year, month - 1, day); // Month is 0-indexed in JavaScript Date
+    
+    // Validate the date is valid
+    if (isNaN(booking_date.getTime())) {
+      return next(new ErrorResponse('Invalid date provided', 400));
+    }
+  } catch (err) {
+    return next(new ErrorResponse('Invalid date format. Please use dd-mm-yyyy format', 400));
+  }
+  
+  // Check if the time slot is available on the requested date
+  if (!time_slot.is_available_on_date(booking_date)) {
+    return next(new ErrorResponse('Selected time slot is not available on the requested date', 400));
+  }
+
+  // Multiple users can book the same time slot - no need to check for existing bookings
+
+  // Create new call booking with just date and time slot
   const call_booking_data = {
-    name: req.body.name,
-    phone_number: req.body.phone_number,
-    description: req.body.description
+    booking_date: booking_date, // Use the parsed Date object instead of string
+    time_slot: req.body.time_slot
   };
 
   // If user is logged in, associate the booking with their account
   if (req.user) {
     call_booking_data.user = req.user.id;
+    
+    // If name and phone_number are provided, include them
+    if (req.body.name) {
+      call_booking_data.name = req.body.name;
+    }
+    
+    if (req.body.phone_number) {
+      call_booking_data.phone_number = req.body.phone_number;
+    }
+  } else {
+    // If not logged in, we should require at least an identification method
+    return next(new ErrorResponse('User must be authenticated to book a call', 401));
   }
 
   const call_booking = await CallBooking.create(call_booking_data);
@@ -41,15 +87,16 @@ const get_call_bookings = async_handler(async (req, res) => {
   const end_index = page * limit;
   const total = await CallBooking.countDocuments();
 
-  // Build query with optional status filter
+  // Build query with optional resolved filter
   let query = {};
-  if (req.query.status && ['pending', 'contacted', 'resolved'].includes(req.query.status)) {
-    query.status = req.query.status;
+  if (req.query.is_resolved !== undefined) {
+    query.is_resolved = req.query.is_resolved === 'true';
   }
 
   // Get call bookings with pagination
   const call_bookings = await CallBooking.find(query)
     .populate('user', 'name email')
+    .populate('time_slot', 'time')
     .sort({ created_at: -1 })
     .skip(start_index)
     .limit(limit);
@@ -87,7 +134,9 @@ const get_call_bookings = async_handler(async (req, res) => {
  * @access  Private/Admin
  */
 const get_call_booking = async_handler(async (req, res, next) => {
-  const call_booking = await CallBooking.findById(req.params.id).populate('user', 'name email');
+  const call_booking = await CallBooking.findById(req.params.id)
+    .populate('user', 'name email')
+    .populate('time_slot', 'time');
 
   if (!call_booking) {
     return next(new ErrorResponse(`Call booking not found with id of ${req.params.id}`, 404));
@@ -111,19 +160,11 @@ const update_call_booking = async_handler(async (req, res, next) => {
     return next(new ErrorResponse(`Call booking not found with id of ${req.params.id}`, 404));
   }
 
-  // Allow updating only specific fields
-  const allowed_fields = ['status', 'admin_notes', 'is_resolved'];
+  // We only allow updating the is_resolved field
   const update_data = {};
-
-  for (const field of allowed_fields) {
-    if (req.body[field] !== undefined) {
-      update_data[field] = req.body[field];
-    }
-  }
-
-  // Ensure is_resolved is set to true if status is 'resolved'
-  if (update_data.status === 'resolved') {
-    update_data.is_resolved = true;
+  
+  if (req.body.is_resolved !== undefined) {
+    update_data.is_resolved = req.body.is_resolved;
   }
 
   call_booking = await CallBooking.findByIdAndUpdate(
@@ -153,7 +194,7 @@ const delete_call_booking = async_handler(async (req, res, next) => {
     return next(new ErrorResponse(`Call booking not found with id of ${req.params.id}`, 404));
   }
 
-  await call_booking.remove();
+  await call_booking.deleteOne();
 
   res.status(200).json({
     success: true,

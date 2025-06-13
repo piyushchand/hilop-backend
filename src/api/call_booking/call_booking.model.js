@@ -8,33 +8,27 @@ const CallBookingSchema = new mongoose.Schema({
   },
   name: {
     type: String,
-    required: [true, 'Please provide your name'],
     trim: true
   },
   phone_number: {
     type: String,
-    required: [true, 'Please provide your phone number'],
     trim: true,
     // Remove '+' sign if present
-    set: (value) => value.replace(/^\+/, '')
+    set: (value) => value && value.replace(/^\+/, '')
   },
-  description: {
-    type: String,
-    required: [true, 'Please provide a description of your issue or query'],
-    trim: true
+
+  booking_date: {
+    type: Date,
+    required: [true, 'Please provide a booking date']
   },
-  status: {
-    type: String,
-    enum: ['pending', 'contacted', 'resolved'],
-    default: 'pending'
+  time_slot: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'TimeSlot',
+    required: [true, 'Please provide a time slot']
   },
   is_resolved: {
     type: Boolean,
     default: false
-  },
-  admin_notes: {
-    type: String,
-    default: ''
   },
   created_at: {
     type: Date,

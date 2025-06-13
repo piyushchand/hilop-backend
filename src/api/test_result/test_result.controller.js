@@ -241,7 +241,7 @@ exports.complete_test = asyncHandler(async (req, res) => {
   const test_specific_products = await Product.find({
     test_id: test_result.test_id,
     is_active: true
-  });
+  }).select('name image_urls bmi_recommendations take_in_morning take_in_night');
     
     // If we have products with matching BMI ranges, create treatment plans and add one product to the cart
   if (test_specific_products.length > 0) {
@@ -271,8 +271,20 @@ exports.complete_test = asyncHandler(async (req, res) => {
       // Get the product image URL (first one if available)
       const image_url = product.image_urls && product.image_urls.length > 0 ? product.image_urls[0] : null;
       
-      // Default dosage schedule (can be updated later)
-      const dosage_schedule = total_count <= 1 ? '1' : total_count <= 2 ? '1-0-1' : '1-1-1';
+      // Determine dosage schedule based on product timing preferences and total_count
+      let dosage_schedule;
+      
+      // If product has specific timing preferences, use them
+      if (product.take_in_morning && product.take_in_night) {
+        dosage_schedule = '1-0-1';  // Morning and night dosage
+      } else if (product.take_in_morning && !product.take_in_night) {
+        dosage_schedule = '1-0-0';  // Morning only
+      } else if (!product.take_in_morning && product.take_in_night) {
+        dosage_schedule = '0-0-1';  // Night only
+      } else {
+        // Fallback to total_count based logic if no specific timing preferences
+        dosage_schedule = total_count <= 1 ? '1' : total_count <= 2 ? '1-0-1' : '1-1-1';
+      }
       
       // Create a treatment plan for this product
       const treatment_plan = await TreatmentPlan.create({

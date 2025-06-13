@@ -11,9 +11,19 @@ const {
 
 const { protect, authorize } = require('../../../middleware/auth');
 
-// Public route for creating call bookings
+// Import time slot router
+const time_slot_router = require('./time_slot.route');
+
+// Re-route into time slot router
+router.use('/time-slots', time_slot_router);
+
+// Public route for getting available time slots
+const { get_available_slots } = require('./time_slot.controller');
+router.route('/available-slots').get(get_available_slots);
+
+// Protected route for creating call bookings (requires authentication)
 router.route('/')
-  .post(create_call_booking)
+  .post(protect, create_call_booking)
   .get(protect, authorize('admin'), get_call_bookings);
 
 // Admin-only routes for managing call bookings
