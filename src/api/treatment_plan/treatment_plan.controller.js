@@ -13,7 +13,7 @@ exports.get_user_treatment_plans = asyncHandler(async (req, res) => {
   const user_id = req.user.id;
 
   const treatment_plans = await TreatmentPlan.find({ user_id })
-    .populate('product_id', 'name description price image_urls')
+    .populate('product_id', 'name description price images')
     .populate('test_result_id', 'test_id')
     .sort('-created_at');
 
@@ -44,7 +44,7 @@ exports.get_treatment_plan = asyncHandler(async (req, res) => {
   const treatment_plan = await TreatmentPlan.findOne({
     _id: treatment_plan_id,
     user_id
-  }).populate('product_id', 'name description price image_urls');
+  }).populate('product_id', 'name description price images');
 
   if (!treatment_plan) {
     return res.status(404).json({

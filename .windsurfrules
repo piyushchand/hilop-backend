@@ -1,0 +1,62 @@
+project_name: Hilop
+stack:
+  language: JavaScript
+  runtime: Node.js
+  framework: Express.js
+  database: MongoDB
+structure:
+  folders:
+    - src
+    - src/api       # Unified folder for controller, model, and routes
+    - config        # Configuration files (e.g., DB, env setup)
+    - utils         # Reusable utility functions
+    - middleware    # Custom Express middleware
+    - scripts       # Custom scripts (e.g., seeders, cleanup)
+    - public        # Static assets if needed
+    - tests         # Unit and integration tests
+  files:
+    - src/app.js             # Express app instance
+    - src/server.js          # Server bootstrapper
+    - .env                   # Environment variables
+    - .gitignore             # Git ignore rules
+    - package.json           # NPM dependencies and scripts
+    - README.md              # Project documentation
+    - .windsurfrules         # Project blueprint file
+
+patterns:
+  controller_file: '[name].controller.js'
+  model_file: '[name].model.js'
+  route_file: '[name].route.js'
+
+rules:
+  - api_folder_combined: true
+  - use_mongoose: true
+  - restful_routes: true
+  - async_error_handling: true
+  - centralized_error_handler: true
+  - environment_based_config: true
+  - http_logger: morgan
+  - use_dotenv: true
+  - route_prefix: /api/v1
+
+scripts:
+  dev: 'nodemon src/server.js'
+  start: 'node src/server.js'
+  lint: 'eslint .'
+
+integrations:
+  database: mongodb+mongoose
+  validation: express-validator
+  logging: morgan
+  cors: enabled
+  helmet: enabled
+  dotenv: enabled
+
+metadata:
+  author: Hilop
+  created: 2025-04-23
+  license: MIT
+
+#use proper comments while coding
+
+#use snake_case for variable names
