@@ -6,6 +6,7 @@ const Order = require('../order/order.model');
 const Prescription = require('../prescription/prescription.model');
 const User = require('../user/user.model');
 const CoinRange = require('../coin/coin_range.model');
+const DosageCheckin = require('../dosage/dosage_checkin.model');
 const { get_company_data } = require('../../../utils/companyService');
 const coin_service = require('../coin/coin_service');
 const async_handler = require('../../../middleware/async');
@@ -188,7 +189,45 @@ const check_coin_eligibility = async_handler(async (req, res) => {
   });
 });
 
+/**
+ * Check if user has dosages available for tracking and get coin reward information
+ * @route GET /api/v1/eligibility/dosage
+ * @access Private
+ */
+const check_dosage_eligibility = async_handler(async (req, res) => {
+  const user_id = req.user.id;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0); // Set to beginning of day
+  
+  // Get company configuration for coin settings
+  const company_data = await get_company_data();
+  const daily_reward = company_data.coins?.daily_check_in_reward || 5;
+  
+  // Check if user has any active dosage tracking
+  const dosage_tracking = await DosageCheckin.findOne({
+    user: user_id
+  });
+  
+  // Check if there are any dosages for today that can be checked in
+  const has_dosages = !!(dosage_tracking && dosage_tracking.check_ins && 
+    dosage_tracking.check_ins.some(check_in => {
+      const check_in_date = new Date(check_in.date);
+      check_in_date.setHours(0, 0, 0, 0);
+      return check_in_date.getTime() === today.getTime() && !check_in.checked_in;
+    }));
+  
+  res.status(200).json({
+    success: true,
+    message: 'Dosage eligibility checked successfully',
+    data: {
+      has_dosages,
+      coin_reward: daily_reward
+    }
+  });
+});
+
 module.exports = {
   check_eligibility,
-  check_coin_eligibility
+  check_coin_eligibility,
+  check_dosage_eligibility
 };
