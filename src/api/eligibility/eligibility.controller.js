@@ -4,7 +4,10 @@
  */
 const Order = require('../order/order.model');
 const Prescription = require('../prescription/prescription.model');
+const User = require('../user/user.model');
+const CoinRange = require('../coin/coin_range.model');
 const { get_company_data } = require('../../../utils/companyService');
+const coin_service = require('../coin/coin_service');
 const async_handler = require('../../../middleware/async');
 
 /**
@@ -106,6 +109,86 @@ const check_eligibility = async_handler(async (req, res) => {
   });
 });
 
+/**
+ * Check user's Hilop coin status and discount eligibility
+ * @route GET /api/v1/eligibility/coins
+ * @access Private
+ */
+const check_coin_eligibility = async_handler(async (req, res) => {
+  const user_id = req.user.id;
+  
+  // Get the user's current coin balance
+  const user = await User.findById(user_id).select('hilop_coins');
+  if (!user) {
+    return res.status(404).json({
+      success: false,
+      message: 'User not found',
+      data: null
+    });
+  }
+  
+  const hilop_coins = user.hilop_coins || 0;
+  
+  // Get company configuration for max coins
+  const company_data = await get_company_data();
+  const max_balance = company_data.coins?.max_balance || 1000;
+  
+  // Find any applicable discount range based on the user's coin balance
+  const coin_range = await CoinRange.findOne({
+    min_coins: { $lte: hilop_coins },
+    max_coins: { $gte: hilop_coins },
+    is_active: true
+  });
+  
+  // Calculate how many more coins needed for next tier, if applicable
+  let next_tier = null;
+  let coins_needed_for_next_tier = null;
+  
+  if (hilop_coins < max_balance) {
+    // Look for the next higher tier
+    const next_coin_range = await CoinRange.findOne({
+      min_coins: { $gt: hilop_coins },
+      is_active: true
+    }).sort({ min_coins: 1 });
+    
+    if (next_coin_range) {
+      next_tier = {
+        min_coins: next_coin_range.min_coins,
+        max_coins: next_coin_range.max_coins,
+        discount_percentage: next_coin_range.discount_percentage
+      };
+      coins_needed_for_next_tier = next_coin_range.min_coins - hilop_coins;
+    }
+  }
+  
+  // Get all active coin ranges for reference
+  const all_active_ranges = await CoinRange.find({ is_active: true })
+    .sort({ min_coins: 1 })
+    .select('min_coins max_coins discount_percentage');
+  
+  // Prepare response object
+  const eligibility_data = {
+    current_balance: hilop_coins,
+    max_balance: max_balance,
+    is_eligible_for_discount: !!coin_range,
+    current_tier: coin_range ? {
+      min_coins: coin_range.min_coins,
+      max_coins: coin_range.max_coins,
+      discount_percentage: coin_range.discount_percentage
+    } : null,
+    next_tier: next_tier,
+    coins_needed_for_next_tier: coins_needed_for_next_tier,
+    all_active_ranges: all_active_ranges
+  };
+  
+  res.status(200).json({
+    success: true,
+    message: 'Coin eligibility fetched successfully',
+    data: eligibility_data
+  });
+});
+
 module.exports = {
-  check_eligibility
+  check_eligibility,
+  check_coin_eligibility
 };
