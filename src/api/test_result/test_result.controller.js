@@ -330,6 +330,17 @@ exports.complete_test = asyncHandler(async (req, res) => {
     await cart.save();
   }
 
+  // Get treatment plans with populated product details
+  const treatment_plans = await TreatmentPlan.find({ user_id, test_result_id: test_result._id })
+    .populate('product_id', 'name images');
+    
+  // Map treatment plans to include only product name, image, and total months
+  const simplified_treatment_plans = treatment_plans.map(plan => ({
+    product_name: plan.product_id.name,
+    product_image: plan.product_id.images && plan.product_id.images.length > 0 ? plan.product_id.images[0] : null,
+    total_months: plan.total_count
+  }));
+
   res.status(200).json({
     success: true,
     message: 'Test marked as completed',
@@ -339,7 +350,7 @@ exports.complete_test = asyncHandler(async (req, res) => {
       answers_count: test_result.answers.length,
       bmi_value: test_result.bmi_data?.bmi_value || null,
       recommended_products: recommended_products,
-      treatment_plans: await TreatmentPlan.find({ user_id, test_result_id: test_result._id })
+      treatment_plans: simplified_treatment_plans
     }
   });
 });
