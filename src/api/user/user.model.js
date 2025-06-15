@@ -65,6 +65,11 @@ const UserSchema = new mongoose.Schema({
   fcm_token: {
     type: String,
     default: null
+  },
+  purchased_products: {
+    type: [mongoose.Schema.Types.ObjectId],
+    ref: 'Product',
+    default: []
   }
 }, {
   timestamps: true

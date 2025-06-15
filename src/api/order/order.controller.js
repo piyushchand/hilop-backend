@@ -152,6 +152,14 @@ exports.create_order = async_handler(async (req, res) => {
       payment.razorpay_signature = razorpay_signature;
     }
 
+    // Add purchased products to user's purchased_products array
+    const product_ids = order_items.map(item => item.product);
+    await User.findByIdAndUpdate(
+      user_id,
+      { $addToSet: { purchased_products: { $each: product_ids } } },
+      { session }
+    );
+
     // Clear the cart after successful order creation
     await Cart.findOneAndUpdate(
       { user: user_id },

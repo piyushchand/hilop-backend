@@ -19,135 +19,64 @@ const { get_company_data } = require('../../../utils/companyService');
  * @access  Private
  */
 exports.get_cart = async_handler(async (req, res) => {
-  // Find recently purchased products that are about to run out
-  const today = new Date();
-  const company_data = await get_company_data();
-  const threshold_days = company_data.product?.auto_add_threshold_days || 15;
-  const threshold_date = new Date();
-  threshold_date.setDate(today.getDate() + threshold_days); // Default to 15 days if not configured
-  
-  // First, find user's most recent completed orders
-  const recent_orders = await Order.find({
-    user: req.user.id,
-    status: 'delivered',
-    createdAt: { $lt: new Date(Date.now() - threshold_days * 24 * 60 * 60 * 1000) } // More than threshold days old
-  })
-  .sort({ createdAt: -1 })
-  .populate({
-    path: 'items.product',
+  // Get the current user with purchased products
+  const current_user = await User.findById(req.user.id).populate({
+    path: 'purchased_products',
     select: 'name images price category is_active duration_days'
   });
-  
-  // Extract products that are about to expire (within threshold days)
-  const about_to_expire = [];
+
+  // Products to add to cart
   const products_to_add = new Map();
-  const product_expiry_map = new Map(); // Map to track product expiration dates with quantities
-  
-  if (recent_orders && recent_orders.length > 0) {
-    // First, gather all product expiry information across all orders
-    recent_orders.forEach(order => {
-      order.items.forEach(item => {
-        if (item.product && item.product.duration_days) {
-          const product_id = item.product._id.toString();
-          const purchase_date = order.createdAt;
-          const quantity = item.quantity || 1; // Default to 1 if quantity is not available
-          
-          // Calculate total duration based on quantity (e.g., 2 products with 30 days = 60 days)
-          const total_duration = item.product.duration_days * quantity;
-          
-          // Calculate expiry date based on total duration
-          const expiry_date = new Date(purchase_date);
-          expiry_date.setDate(expiry_date.getDate() + total_duration);
-          
-          // Check if we already have an expiry date for this product from another order
-          if (product_expiry_map.has(product_id)) {
-            const existing_expiry = product_expiry_map.get(product_id);
-            // Only update if this expiry date is later than what we already have
-            if (expiry_date > existing_expiry) {
-              product_expiry_map.set(product_id, expiry_date);
-            }
-          } else {
-            product_expiry_map.set(product_id, expiry_date);
-          }
-        }
-      });
-    });
-    
-    // Now check all product expiry dates against the threshold
-    for (const [product_id, expiry_date] of product_expiry_map.entries()) {
-      const days_until_expiry = Math.ceil((expiry_date - today) / (24 * 60 * 60 * 1000));
-      
-      if (days_until_expiry > 0 && days_until_expiry <= threshold_days) {
-        // Find the product in one of the orders to get its details
-        for (const order of recent_orders) {
-          for (const item of order.items) {
-            if (item.product && item.product._id.toString() === product_id) {
-              // This product is about to run out, add to list if not already there
-              if (!products_to_add.has(product_id)) {
-                products_to_add.set(product_id, {
-                  product: item.product,
-                  quantity: 1,
-                  days_left: days_until_expiry
-                });
-                
-                about_to_expire.push({
-                  product_id: item.product._id,
-                  name: item.product.name,
-                  days_left: days_until_expiry
-                });
-                
-                break; // Found what we needed, no need to continue this inner loop
-              }
-            }
-          }
-          
-          // If we've added this product, no need to check other orders
-          if (products_to_add.has(product_id)) break;
-        }
+  const added_products = [];
+
+  // Check if user has purchased products to add to cart
+  if (current_user.purchased_products && current_user.purchased_products.length > 0) {
+    // Add each purchased product to products_to_add map
+    current_user.purchased_products.forEach(product => {
+      if (product && product.is_active) {
+        const product_id = product._id.toString();
+        // Add to products_to_add with quantity 1
+        products_to_add.set(product_id, {
+          product: product,
+          quantity: 1
+        });
+        
+        added_products.push({
+          product_id: product_id,
+          name: product.name
+        });
       }
-    }
+    });
   }
-  
+
   // Find user's cart or create a new one if it doesn't exist
   let cart = await Cart.findOne({ user: req.user.id })
     .populate({
       path: 'items.product',
       select: 'name images price category is_active duration_days'
     })
-    .populate({
-      path: 'selected_plan',
-      select: 'name months discount discount_type'
-    });
-
-  if (!cart) {
-    cart = await Cart.create({
-      user: req.user.id,
-      items: []
-    });
-  }
-
-  // Check which products to automatically add to cart
-  let cart_modified = false;
-  const added_products = [];
-  
-  // Only add products if they're not already in the cart
-  if (products_to_add.size > 0) {
-    const existing_product_ids = cart.items.map(item => 
-      item.product._id ? item.product._id.toString() : item.product.toString()
-    );
+    .populate('selected_plan');
     
+  if (!cart) {
+    cart = new Cart({ user: req.user.id, items: [] });
+  }
+  
+  // Keep track of whether we modify the cart
+  let cart_modified = false;
+  
+  // Add purchased products to the cart if not already there
+  if (products_to_add.size > 0) {
     for (const [product_id, product_info] of products_to_add.entries()) {
-      if (!existing_product_ids.includes(product_id)) {
-        // Add this product to cart automatically
+      // Check if product is already in cart
+      const existing_item = cart.items.find(item => 
+        item.product && item.product._id.toString() === product_id
+      );
+      
+      // Only add the product if it's not already in the cart
+      if (!existing_item) {
         cart.items.push({
           product: product_id,
           quantity: 1
-        });
-        
-        added_products.push({
-          product_id: product_id,
-          name: product_info.product.name,
-          days_left: product_info.days_left
         });
         
         cart_modified = true;
@@ -171,9 +100,8 @@ exports.get_cart = async_handler(async (req, res) => {
       });
   }
 
-  // Get user to check available coins
-  const user = await User.findById(req.user.id).select('hilop_coins');
-  const available_coins = user.hilop_coins || 0;
+  // Update available_coins from the user we already fetched
+  const available_coins = current_user?.hilop_coins || 0;
 
   // Calculate total price and handle inactive products
   let subtotal = 0;
@@ -289,36 +217,43 @@ exports.add_to_cart = async_handler(async (req, res) => {
     });
   }
 
-  const { product_id, quantity } = req.body;
-  
+  const { product_id, quantity, treatment_plan_id } = req.body;
+
   // Verify product exists and is active
   const product = await Product.findOne({ _id: product_id, is_active: true });
   if (!product) {
     return res.status(404).json({
       success: false,
-      message: 'Product not found or is inactive'
+      message: 'Product not found or is no longer available'
     });
   }
 
   // Find user's cart or create a new one
   let cart = await Cart.findOne({ user: req.user.id });
   if (!cart) {
-    cart = await Cart.create({
-      user: req.user.id,
-      items: []
-    });
+    cart = new Cart({ user: req.user.id, items: [] });
+  }
+
+  // Add to user's purchased products if not already there
+  const user = await User.findById(req.user.id);
+  if (!user.purchased_products.includes(product_id)) {
+    user.purchased_products.push(product_id);
+    await user.save();
   }
 
   // Check if product already exists in cart
-  const item_index = cart.items.findIndex(item => 
+  const existing_item_index = cart.items.findIndex(item => 
     item.product.toString() === product_id
   );
 
-  if (item_index > -1) {
+  if (existing_item_index > -1) {
     // Update quantity if product already in cart
-    cart.items[item_index].quantity += quantity;
+    cart.items[existing_item_index].quantity = quantity;
+    if (treatment_plan_id) {
+      cart.items[existing_item_index].treatment_plan_id = treatment_plan_id;
+    }
   } else {
-    // Add new item to cart
+    // Add new product to cart
     cart.items.push({
       product: product_id,
       quantity: quantity
