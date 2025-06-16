@@ -1,6 +1,5 @@
 /**
  * User model schema
- * Defines the structure for user data in the database
  */
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
@@ -50,7 +49,6 @@ const UserSchema = new mongoose.Schema({
     type: Number,
     default: 0,
     min: [0, 'Hilop coins cannot be negative']
-    // Max value is now managed dynamically by the company configuration
   },
   google_id: {
     type: String,
@@ -75,11 +73,7 @@ const UserSchema = new mongoose.Schema({
   timestamps: true
 });
 
-/**
- * Generate JWT token for authentication
- * @returns {String} JWT token
- */
-UserSchema.methods.getSignedJwtToken = function() {
+ UserSchema.methods.getSignedJwtToken = function() {
   return jwt.sign(
     { id: this._id },
     config.jwt_secret,

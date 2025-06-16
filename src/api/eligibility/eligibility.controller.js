@@ -98,7 +98,7 @@ const check_eligibility = async_handler(async (req, res) => {
   // Check if user has active prescriptions
   const active_prescriptions = await Prescription.find({
     user: user_id,
-  }).count();weight_loss_eligible
+  }).count();
 
   const has_prescription = active_prescriptions > 0;
   

@@ -10,6 +10,7 @@ const User = require('../user/user.model');
 const Product = require('../product/product.model');
 const DosageCheckin = require('../dosage/dosage_checkin.model');
 const TreatmentPlan = require('../treatment_plan/treatment_plan.model');
+const WeightLossTracking = require('../weight_loss_tracking/weight_loss_tracking.model');
 const async_handler = require('../../../middleware/async');
 const reminder_service = require('../reminder/reminder.service');
 const coin_service = require('../coin/coin_service');
@@ -225,6 +226,9 @@ exports.create_order = async_handler(async (req, res) => {
     
     // Initialize dosage tracking for eligible products
     await initialize_dosage_tracking_for_order(order, user_id);
+    
+    // Initialize weight loss tracking for eligible products
+    await initialize_weight_loss_tracking_for_order(order, user_id);
 
     // Update treatment plan progress if applicable
     await update_treatment_plan_progress(cart.items, user_id, order._id);
@@ -407,14 +411,62 @@ const initialize_dosage_tracking_for_order = async (order, user_id) => {
           check_ins: check_ins,
           is_active: true
         });
+        
+        await dosage_tracking.save();
+        console.log(`Created dosage tracking for product ${product.name.en} in order ${order.order_number}`);
       }
-      
-      await dosage_tracking.save();
-      console.log(`Created dosage tracking for product ${product.name.en} in order ${order.order_number}`);
     }
   } catch (error) {
     // Log error but don't fail the order creation process
     console.error('Error creating dosage tracking:', error);
+  }
+};
+
+/**
+ * Helper function to initialize weight loss tracking for eligible products in an order
+ * @param {Object} order - The order object
+ * @param {String} user_id - The user ID
+ */
+const initialize_weight_loss_tracking_for_order = async (order, user_id) => {
+  try {
+    // Get product details for all items in the order
+    const product_ids = order.items.map(item => item.product);
+    const products = await Product.find({ _id: { $in: product_ids } });
+    
+    // Find products that support progress tracking (weight loss)
+    const weight_loss_products = products.filter(product => product.supports_progress_tracking);
+    
+    if (weight_loss_products.length === 0) {
+      console.log(`No products with weight loss tracking in order ${order.order_number}`);
+      return;
+    }
+    
+    console.log(`Found ${weight_loss_products.length} products with weight loss tracking in order ${order.order_number}`);
+    
+    // Check if user already has weight loss tracking enabled
+    let weight_loss_tracking = await WeightLossTracking.findOne({ user: user_id });
+    
+    if (!weight_loss_tracking) {
+      // Create new weight loss tracking for the user
+      weight_loss_tracking = new WeightLossTracking({
+        user: user_id,
+        entries: [], // Initially empty, will be populated when user uploads images
+        active: true
+      });
+      
+      await weight_loss_tracking.save();
+      console.log(`Created weight loss tracking for user ${user_id} based on order ${order.order_number}`);
+    } else if (!weight_loss_tracking.active) {
+      // If tracking exists but is inactive, reactivate it
+      weight_loss_tracking.active = true;
+      await weight_loss_tracking.save();
+      console.log(`Reactivated weight loss tracking for user ${user_id} based on order ${order.order_number}`);
+    } else {
+      console.log(`Weight loss tracking already active for user ${user_id}`);
+    }
+  } catch (error) {
+    // Log error but don't fail the order creation process
+    console.error('Error creating weight loss tracking:', error);
   }
 };
 
