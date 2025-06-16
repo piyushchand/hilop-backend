@@ -162,7 +162,7 @@ exports.get_cart = async_handler(async (req, res) => {
     };
   }).filter(item => item !== null);
 
-  // Calculate discount from coins if enabled using the new coin range system
+  // Calculate discount from coins if enabled using the coin service
   let coin_discount_result = await coin_service.calculate_coin_discount(
     req.user.id,
     subtotal,
@@ -176,15 +176,52 @@ exports.get_cart = async_handler(async (req, res) => {
   // Get coupon discount if a coupon is applied
   let coupon_discount = 0;
   if (cart.coupon) {
-    // Use the stored discount_amount directly
-    coupon_discount = cart.coupon.discount_amount;
+    // Calculate coupon discount based on original subtotal
+    if (cart.coupon.discount_type === 'percentage') {
+      // Apply percentage discount to the full subtotal
+      coupon_discount = subtotal * (cart.coupon.discount_value / 100);
+    } else {
+      // For fixed amount discounts, use the discount value
+      coupon_discount = cart.coupon.discount_value;
+    }
     
-    // Cap the coupon discount to not exceed the remaining amount after coin discount
-    coupon_discount = Math.min(coupon_discount, subtotal - coin_discount);
+    // Round the coupon discount to 2 decimal places
+    coupon_discount = Math.round(coupon_discount * 100) / 100;
+    
+    // Cap the coupon discount to not exceed the subtotal
+    coupon_discount = Math.min(coupon_discount, subtotal);
+    
+    // Update the stored discount amount to reflect the current calculation
+    cart.coupon.discount_amount = coupon_discount;
+    
+    // Save the updated coupon discount to the database
+    await Cart.updateOne({ _id: cart._id }, {
+      'coupon.discount_amount': coupon_discount
+    });
   }
-
+  
+  // Calculate total discount (sum of coin and coupon discounts)
+  const total_discount = coin_discount + coupon_discount;
+  
+  // Make sure total discount doesn't exceed the subtotal
+  const capped_total_discount = Math.min(total_discount, subtotal);
+  
+  // If total discount exceeds subtotal, proportionally adjust individual discounts
+  let final_coin_discount = coin_discount;
+  let final_coupon_discount = coupon_discount;
+  
+  if (total_discount > subtotal && total_discount > 0) {
+    // Distribute the capped discount proportionally
+    final_coin_discount = capped_total_discount * (coin_discount / total_discount);
+    final_coupon_discount = capped_total_discount * (coupon_discount / total_discount);
+    
+    // Round to 2 decimal places
+    final_coin_discount = Math.round(final_coin_discount * 100) / 100;
+    final_coupon_discount = Math.round(final_coupon_discount * 100) / 100;
+  }
+  
   // Calculate final total with both coin and coupon discounts
-  const total_price = Math.max(0, subtotal - coin_discount - coupon_discount);
+  const total_price = Math.max(0, subtotal - final_coin_discount - final_coupon_discount);
 
   res.status(200).json({
     success: true,
@@ -194,10 +231,10 @@ exports.get_cart = async_handler(async (req, res) => {
       available_coins: available_coins,
       use_coins: cart.use_coins,
       coins_used: coins_used,
-      coin_discount: coin_discount,
+      coin_discount: final_coin_discount,
       discount_percentage: discount_percentage,
       coupon: cart.coupon,
-      coupon_discount: coupon_discount,
+      coupon_discount: final_coupon_discount,
       selected_plan: plan_info,
       total_price: total_price,
       item_count: cart_items.length,
