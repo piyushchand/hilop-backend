@@ -293,6 +293,7 @@ const Address = require('../address/address.model');
 const Product = require('../product/product.model');
 const DosageCheckin = require('../dosage/dosage_checkin.model');
 const Prescription = require('../prescription/prescription.model');
+const WeightLossTracking = require('../weight_loss_tracking/weight_loss_tracking.model');
 // const User = require('../user/user.model');
 // const Cart = require('../cart/cart.model');
 const { create_order, verify_address } = require('../../../utils/delhiveryService');
@@ -589,6 +590,46 @@ const process_successful_payment = async (payment) => {
       }
     } catch (dosageError) {
       console.error(`Error initializing dosage tracking for order ${order.order_number}:`, dosageError);
+      // Non-critical error, continue with order processing
+    }
+    
+    // Initialize weight loss tracking for eligible products
+    try {
+      console.log(`Checking for weight loss tracking products in order ${order.order_number}`);
+      
+      // Find products that support progress tracking (weight loss)
+      const weight_loss_products = products.filter(product => product.supports_progress_tracking === true);
+      
+      if (weight_loss_products.length === 0) {
+        console.log(`No products with weight loss tracking in order ${order.order_number}`);
+      } else {
+        console.log(`Found ${weight_loss_products.length} products with weight loss tracking in order ${order.order_number}`);
+        weight_loss_products.forEach(p => console.log(`- ${p.name?.en || 'unnamed'} (${p._id})`));
+      
+        // Check if user already has weight loss tracking enabled
+        let weight_loss_tracking = await WeightLossTracking.findOne({ user: payment.user });
+        
+        if (!weight_loss_tracking) {
+          // Create new weight loss tracking for the user
+          weight_loss_tracking = new WeightLossTracking({
+            user: payment.user,
+            entries: [], // Initially empty, will be populated when user uploads images
+            active: true
+          });
+          
+          await weight_loss_tracking.save();
+          console.log(`Created weight loss tracking for user ${payment.user} based on order ${order.order_number}`);
+        } else if (!weight_loss_tracking.active) {
+          // If tracking exists but is inactive, reactivate it
+          weight_loss_tracking.active = true;
+          await weight_loss_tracking.save();
+          console.log(`Reactivated weight loss tracking for user ${payment.user} based on order ${order.order_number}`);
+        } else {
+          console.log(`Weight loss tracking already active for user ${payment.user}`);
+        }
+      }
+    } catch (weightLossError) {
+      console.error(`Error initializing weight loss tracking for order ${order.order_number}:`, weightLossError);
       // Non-critical error, continue with order processing
     }
     

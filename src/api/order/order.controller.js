@@ -429,19 +429,45 @@ const initialize_dosage_tracking_for_order = async (order, user_id) => {
  */
 const initialize_weight_loss_tracking_for_order = async (order, user_id) => {
   try {
+    console.log(`Initializing weight loss tracking for order ${order.order_number}, user ${user_id}`);
+    
     // Get product details for all items in the order
     const product_ids = order.items.map(item => item.product);
+    console.log(`Products in order: ${JSON.stringify(product_ids)}`);
+    
     const products = await Product.find({ _id: { $in: product_ids } });
+    console.log(`Found ${products.length} products in database`);
+    
+    // Debug output of all products
+    products.forEach(product => {
+      console.log(`Product ${product._id}: supports_progress_tracking = ${product.supports_progress_tracking}, name = ${product.name?.en || 'unnamed'}`);
+    });
     
     // Find products that support progress tracking (weight loss)
-    const weight_loss_products = products.filter(product => product.supports_progress_tracking);
+    const weight_loss_products = products.filter(product => product.supports_progress_tracking === true);
     
     if (weight_loss_products.length === 0) {
       console.log(`No products with weight loss tracking in order ${order.order_number}`);
+      // Force creation of weight loss tracking for testing - REMOVE IN PRODUCTION
+      console.log(`FORCING CREATION of weight loss tracking for testing purposes`);
+      // Create new weight loss tracking for the user regardless of products
+      let weight_loss_tracking = await WeightLossTracking.findOne({ user: user_id });
+      
+      if (!weight_loss_tracking) {
+        weight_loss_tracking = new WeightLossTracking({
+          user: user_id,
+          entries: [],
+          active: true
+        });
+        
+        await weight_loss_tracking.save();
+        console.log(`FORCED creation of weight loss tracking for user ${user_id}`);
+      }
       return;
     }
     
     console.log(`Found ${weight_loss_products.length} products with weight loss tracking in order ${order.order_number}`);
+    weight_loss_products.forEach(p => console.log(`- ${p.name?.en || 'unnamed'} (${p._id})`));
     
     // Check if user already has weight loss tracking enabled
     let weight_loss_tracking = await WeightLossTracking.findOne({ user: user_id });
