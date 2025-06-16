@@ -176,15 +176,8 @@ exports.get_cart = async_handler(async (req, res) => {
   // Get coupon discount if a coupon is applied
   let coupon_discount = 0;
   if (cart.coupon) {
-    // Calculate coupon discount based on discount type
-    if (cart.coupon.discount_type === 'percentage') {
-      // Apply percentage discount to the subtotal after coin discount
-      const subtotal_after_coin_discount = subtotal - coin_discount;
-      coupon_discount = subtotal_after_coin_discount * (cart.coupon.discount_amount / 100);
-    } else {
-      // For fixed amount discounts, use as is
-      coupon_discount = cart.coupon.discount_amount;
-    }
+    // Use the stored discount_amount directly
+    coupon_discount = cart.coupon.discount_amount;
     
     // Cap the coupon discount to not exceed the remaining amount after coin discount
     coupon_discount = Math.min(coupon_discount, subtotal - coin_discount);
