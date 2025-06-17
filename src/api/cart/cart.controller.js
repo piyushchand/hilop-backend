@@ -146,8 +146,15 @@ exports.get_cart = async_handler(async (req, res) => {
       }
       
       // Calculate total price considering plan months
-      months_quantity = selected_plan.months * item.quantity;
-      item_price = unit_price * months_quantity;
+      if (product.duration_days) {
+        // Product duration in months (30 days = 1 month)
+        const product_duration_months = product.duration_days / 30;
+        months_quantity = selected_plan.months;
+        item_price = unit_price * item.quantity;
+      } else {
+        months_quantity = selected_plan.months;
+        item_price = unit_price * item.quantity;
+      }
     }
     
     subtotal += item_price;
