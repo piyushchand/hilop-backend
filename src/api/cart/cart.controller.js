@@ -29,8 +29,11 @@ exports.get_cart = async_handler(async (req, res) => {
   const products_to_add = new Map();
   const added_products = [];
 
-  // Check if user has purchased products to add to cart
-  if (current_user.purchased_products && current_user.purchased_products.length > 0) {
+  // Get is_initial_load parameter from request query
+  const is_initial_load = req.query.is_initial_load === 'true';
+
+  // Check if user has purchased products to add to cart and is_initial_load is true
+  if (is_initial_load && current_user.purchased_products && current_user.purchased_products.length > 0) {
     // Add each purchased product to products_to_add map
     current_user.purchased_products.forEach(product => {
       if (product && product.is_active) {

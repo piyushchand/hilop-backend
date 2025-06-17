@@ -15,6 +15,9 @@ router.get('/', pagination_validation, review_controller.get_reviews);
 // Get featured reviews (public)
 router.get('/featured', pagination_validation, product_filter_validation, featured_review_controller.get_featured_reviews);
 
+// Check if user can review a product (protected)
+router.get('/can-review/:product_id', protect, review_controller.can_review_product);
+
 // Create a new review (protected)
 router.post('/', protect, create_review_validation, review_controller.create_review);
 

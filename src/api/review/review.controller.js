@@ -123,3 +123,34 @@ exports.get_reviews = async_handler(async (req, res) => {
     data: reviews
   });
 });
+
+/**
+ * @desc    Check if user can review a product
+ * @route   GET /api/v1/reviews/can-review/:product_id
+ * @access  Private
+ */
+exports.can_review_product = async_handler(async (req, res) => {
+  const { product_id } = req.params;
+  
+  // Get current user with purchased products
+  const user = await User.findById(req.user.id).select('purchased_products');
+  
+  if (!user) {
+    return res.status(404).json({
+      success: false,
+      message: 'User not found'
+    });
+  }
+  
+  // Check if product is in user's purchased products
+  const can_review = user.purchased_products.some(
+    (purchased_product) => purchased_product.toString() === product_id
+  );
+  
+  res.status(200).json({
+    success: true,
+    data: {
+      can_review
+    }
+  });
+});
