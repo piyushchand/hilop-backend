@@ -786,40 +786,88 @@ exports.download_invoice = async_handler(async (req, res) => {
     });
   }
 
-  // Find order with populated items
-  const order = await Order.findById(order_id);
-
-  if (!order) {
-    return res.status(404).json({
-      success: false,
-      message: 'Order not found'
-    });
-  }
-
-  // Check if the order belongs to the user or if the user is an admin
-  if (order.user.toString() !== user_id && !req.user.is_admin) {
-    return res.status(403).json({
-      success: false,
-      message: 'Not authorized to access this order'
-    });
-  }
-
-  // Set response headers for PDF download
-  res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="invoice-${order.order_number}.pdf"`);
-
   try {
-    // Generate the invoice and pipe it directly to the response
-    await generateInvoice(order, res);
-  } catch (error) {
-    console.error('Invoice generation error:', error);
-    // If headers haven't been sent yet, send an error response
-    if (!res.headersSent) {
-      return res.status(500).json({
+    // Find order with populated items and shipping address
+    const order = await Order.findById(order_id)
+      .populate({
+        path: 'user',
+        select: 'name email mobile_number addresses'
+      });
+
+    if (!order) {
+      return res.status(404).json({
         success: false,
-        message: 'Error generating invoice',
-        error: error.message
+        message: 'Order not found'
       });
     }
+
+    // Check if the order belongs to the user or if the user is an admin
+    if (order.user._id.toString() !== user_id && !req.user.is_admin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to access this order'
+      });
+    }
+
+    // Check if order has items
+    if (!order.items || order.items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot generate invoice for an order with no items'
+      });
+    }
+
+    // Determine if this is a mobile app request based on user agent
+    const userAgent = req.headers['user-agent'] || '';
+    const isMobileApp = userAgent.includes('okhttp') || 
+                       userAgent.includes('Dart') || 
+                       userAgent.includes('Flutter') || 
+                       userAgent.includes('ReactNative');
+
+    // Set appropriate response headers based on client
+    res.setHeader('Content-Type', 'application/pdf');
+    
+    if (isMobileApp) {
+      // For mobile apps, inline display might work better
+      res.setHeader('Content-Disposition', `inline; filename="invoice-${order.order_number}.pdf"`);
+    } else {
+      // For web browsers, use attachment to force download
+      res.setHeader('Content-Disposition', `attachment; filename="invoice-${order.order_number}.pdf"`);
+    }
+
+    // Add cache control headers to prevent caching issues
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
+    try {
+      // Generate the invoice and pipe it directly to the response
+      await generateInvoice(order, res);
+    } catch (error) {
+      console.error('Invoice generation error:', error);
+      // If headers haven't been sent yet, send an error response
+      if (!res.headersSent) {
+        return res.status(500).json({
+          success: false,
+          message: 'Error generating invoice',
+          error: error.message
+        });
+      } else {
+        // If headers were already sent, we can't send a JSON response
+        // Try to end the response to prevent hanging
+        try {
+          res.end();
+        } catch (endError) {
+          console.error('Error ending response after invoice generation failure:', endError);
+        }
+      }
+    }
+  } catch (error) {
+    console.error('Order invoice error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Error processing invoice request',
+      error: error.message
+    });
   }
 });
