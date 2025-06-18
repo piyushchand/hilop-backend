@@ -272,7 +272,8 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
         email: user.email,
         mobile_number: user.mobile_number,
         is_verified: user.is_verified,
-        is_admin: user.is_admin
+        is_admin: user.is_admin,
+        hilop_coins: user.hilop_coins
       }
     }
   });
@@ -325,7 +326,8 @@ exports.google_auth = asyncHandler(async (req, res) => {
             mobile_number: user.mobile_number,
             is_verified: user.is_verified,
             is_admin: user.is_admin,
-            auth_type: user.auth_type
+            auth_type: user.auth_type,
+            hilop_coins: user.hilop_coins
           }
         }
       });
@@ -371,7 +373,8 @@ exports.google_auth = asyncHandler(async (req, res) => {
             mobile_number: user.mobile_number,
             is_verified: user.is_verified,
             is_admin: user.is_admin,
-            auth_type: user.auth_type
+            auth_type: user.auth_type,
+            hilop_coins: user.hilop_coins
           }
         }
       });
@@ -423,7 +426,8 @@ exports.google_auth = asyncHandler(async (req, res) => {
           mobile_number: new_user.mobile_number,
           is_verified: new_user.is_verified,
           is_admin: new_user.is_admin,
-          auth_type: new_user.auth_type
+          auth_type: new_user.auth_type,
+          hilop_coins: new_user.hilop_coins
         }
       }
     });
