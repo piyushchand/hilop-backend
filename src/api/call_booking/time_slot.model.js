@@ -18,6 +18,18 @@ const TimeSlotSchema = new mongoose.Schema({
       required: true
     }
   }],
+  booked_dates: [{
+    // Specific dates when this time slot is booked
+    date: {
+      type: Date,
+      required: true
+    },
+    booking_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CallBooking',
+      required: true
+    }
+  }],
   created_by: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -49,8 +61,13 @@ TimeSlotSchema.methods.is_available_on_date = function(date) {
     enabled_date => new Date(enabled_date.date).toISOString().split('T')[0] === date_string
   );
   
-  // If date is specifically enabled OR the slot is default enabled
-  return date_enabled || this.is_default_enabled;
+  // Check if the slot is already booked for this date
+  const is_booked = this.booked_dates.some(
+    booked_date => new Date(booked_date.date).toISOString().split('T')[0] === date_string
+  );
+  
+  // Slot is available if: it's enabled (either specifically or by default) AND not already booked
+  return (date_enabled || this.is_default_enabled) && !is_booked;
 };
 
 module.exports = mongoose.model('TimeSlot', TimeSlotSchema);

@@ -41,9 +41,20 @@ const create_call_booking = async_handler(async (req, res, next) => {
     return next(new ErrorResponse('Selected time slot is not available on the requested date', 400));
   }
 
-  // Multiple users can book the same time slot - no need to check for existing bookings
+  // Check if the time slot is already booked on the requested date
+  // Convert to date-only string for comparison (YYYY-MM-DD)
+  const booking_date_string = booking_date.toISOString().split('T')[0];
+  
+  // Check if there's already a booking for this slot on this date
+  const is_already_booked = time_slot.booked_dates.some(
+    booked_date => new Date(booked_date.date).toISOString().split('T')[0] === booking_date_string
+  );
+  
+  if (is_already_booked) {
+    return next(new ErrorResponse('This time slot is already booked for the requested date', 400));
+  }
 
-  // Create new call booking with just date and time slot
+  // Create new call booking with date and time slot
   const call_booking_data = {
     booking_date: booking_date, // Use the parsed Date object instead of string
     time_slot: req.body.time_slot
@@ -66,7 +77,17 @@ const create_call_booking = async_handler(async (req, res, next) => {
     return next(new ErrorResponse('User must be authenticated to book a call', 401));
   }
 
+  // Create the booking
   const call_booking = await CallBooking.create(call_booking_data);
+  
+  // Mark the time slot as booked for this date
+  time_slot.booked_dates.push({
+    date: booking_date,
+    booking_id: call_booking._id
+  });
+  
+  // Save the updated time slot
+  await time_slot.save();
 
   res.status(201).json({
     success: true,

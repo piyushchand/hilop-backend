@@ -143,6 +143,74 @@ const company_schema = new mongoose.Schema({
     }
   },
 
+  // Diet notification settings
+  diet_notifications: {
+    morning_reminder: {
+      time: {
+        type: String,
+        default: '08:00',
+        validate: {
+          validator: function(v) {
+            return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+          },
+          message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
+        }
+      },
+      enabled: {
+        type: Boolean,
+        default: true
+      }
+    },
+    noon_reminder: {
+      time: {
+        type: String,
+        default: '13:00',
+        validate: {
+          validator: function(v) {
+            return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+          },
+          message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
+        }
+      },
+      enabled: {
+        type: Boolean,
+        default: true
+      }
+    },
+    night_reminder: {
+      time: {
+        type: String,
+        default: '19:00',
+        validate: {
+          validator: function(v) {
+            return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+          },
+          message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
+        }
+      },
+      enabled: {
+        type: Boolean,
+        default: true
+      }
+    },
+    final_reminder: {
+      time: {
+        type: String,
+        default: '22:00',
+        validate: {
+          validator: function(v) {
+            return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+          },
+          message: props => `${props.value} is not a valid time format! Use HH:MM in 24-hour format.`
+        }
+      },
+      enabled: {
+        type: Boolean,
+        default: true
+      }
+    }
+  },
+
   // Hilop coin settings
   coins: {
     daily_check_in_reward: {

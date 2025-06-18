@@ -69,14 +69,18 @@ exports.get_cart = async_handler(async (req, res) => {
   
   // Add purchased products to the cart if not already there
   if (products_to_add.size > 0) {
+    // First, create a map of existing product IDs in the cart for quick lookup
+    const existing_product_ids = new Set();
+    cart.items.forEach(item => {
+      if (item.product) {
+        const id = item.product._id ? item.product._id.toString() : item.product.toString();
+        existing_product_ids.add(id);
+      }
+    });
+    
     for (const [product_id, product_info] of products_to_add.entries()) {
-      // Check if product is already in cart
-      const existing_item = cart.items.find(item => 
-        item.product && item.product._id.toString() === product_id
-      );
-      
       // Only add the product if it's not already in the cart
-      if (!existing_item) {
+      if (!existing_product_ids.has(product_id)) {
         cart.items.push({
           product: product_id,
           quantity: 1
@@ -285,17 +289,27 @@ exports.add_to_cart = async_handler(async (req, res) => {
     cart = new Cart({ user: req.user.id, items: [] });
   }
 
-  // Add to user's purchased products if not already there
+  // Get user with purchased products
   const user = await User.findById(req.user.id);
-  if (!user.purchased_products.includes(product_id)) {
+  
+  // Check if product is already in user's purchased products
+  const already_purchased = user.purchased_products.some(p => p.toString() === product_id);
+  
+  // Only add to purchased products if not already there
+  if (!already_purchased) {
     user.purchased_products.push(product_id);
     await user.save();
   }
 
-  // Check if product already exists in cart
-  const existing_item_index = cart.items.findIndex(item => 
-    item.product.toString() === product_id
-  );
+  // Check if product already exists in cart - use a more robust check
+  const existing_item_index = cart.items.findIndex(item => {
+    // Handle both string IDs and ObjectId references
+    const itemProductId = item.product instanceof mongoose.Types.ObjectId || typeof item.product === 'object' 
+      ? item.product.toString() 
+      : item.product;
+    
+    return itemProductId === product_id;
+  });
 
   if (existing_item_index > -1) {
     // Update quantity if product already in cart
@@ -307,7 +321,8 @@ exports.add_to_cart = async_handler(async (req, res) => {
     // Add new product to cart
     cart.items.push({
       product: product_id,
-      quantity: quantity
+      quantity: quantity,
+      treatment_plan_id: treatment_plan_id || null
     });
   }
 
