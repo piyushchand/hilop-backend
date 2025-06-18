@@ -32,26 +32,6 @@ exports.get_cart = async_handler(async (req, res) => {
   // Get is_initial_load parameter from request query
   const is_initial_load = req.query.is_initial_load === 'true';
 
-  // Check if user has purchased products to add to cart and is_initial_load is true
-  if (is_initial_load && current_user.purchased_products && current_user.purchased_products.length > 0) {
-    // Add each purchased product to products_to_add map
-    current_user.purchased_products.forEach(product => {
-      if (product && product.is_active) {
-        const product_id = product._id.toString();
-        // Add to products_to_add with quantity 1
-        products_to_add.set(product_id, {
-          product: product,
-          quantity: 1
-        });
-        
-        added_products.push({
-          product_id: product_id,
-          name: product.name
-        });
-      }
-    });
-  }
-
   // Find user's cart or create a new one if it doesn't exist
   let cart = await Cart.findOne({ user: req.user.id })
     .populate({
@@ -64,19 +44,51 @@ exports.get_cart = async_handler(async (req, res) => {
     cart = new Cart({ user: req.user.id, items: [] });
   }
   
+  // Create a set of existing product IDs in the cart for quick lookup
+  const existing_product_ids = new Set();
+  cart.items.forEach(item => {
+    if (item.product) {
+      let id;
+      if (typeof item.product === 'object' && item.product._id) {
+        id = item.product._id.toString();
+      } else if (item.product instanceof mongoose.Types.ObjectId) {
+        id = item.product.toString();
+      } else {
+        id = String(item.product);
+      }
+      existing_product_ids.add(id);
+    }
+  });
+
+  // Check if user has purchased products to add to cart and is_initial_load is true
+  if (is_initial_load && current_user.purchased_products && current_user.purchased_products.length > 0) {
+    // Add each purchased product to products_to_add map only if not already in cart
+    current_user.purchased_products.forEach(product => {
+      if (product && product.is_active) {
+        const product_id = product._id.toString();
+        
+        // Only add to products_to_add if not already in the cart
+        if (!existing_product_ids.has(product_id)) {
+          // Add to products_to_add with quantity 1
+          products_to_add.set(product_id, {
+            product: product,
+            quantity: 1
+          });
+          
+          added_products.push({
+            product_id: product_id,
+            name: product.name
+          });
+        }
+      }
+    });
+  }
+
   // Keep track of whether we modify the cart
   let cart_modified = false;
   
   // Add purchased products to the cart if not already there
   if (products_to_add.size > 0) {
-    // First, create a map of existing product IDs in the cart for quick lookup
-    const existing_product_ids = new Set();
-    cart.items.forEach(item => {
-      if (item.product) {
-        const id = item.product._id ? item.product._id.toString() : item.product.toString();
-        existing_product_ids.add(id);
-      }
-    });
     
     for (const [product_id, product_info] of products_to_add.entries()) {
       // Only add the product if it's not already in the cart
