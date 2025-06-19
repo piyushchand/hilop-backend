@@ -2,10 +2,12 @@
  * Seed script for plan data
  * Creates default duration plans with discounts
  */
-require('dotenv').config();
+require('dotenv').config({ path: '../.env' });
 const mongoose = require('mongoose');
 const Plan = require('../src/api/plan/plan.model');
-const config = require('../config/config');
+
+// Get MongoDB URI from environment or use a default
+const mongo_uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/hilop_db';
 
 // Define seedPlans function
 const seed_plans = async () => {
@@ -57,7 +59,7 @@ const seed_plans = async () => {
 };
 
 // Connect to MongoDB
-mongoose.connect(config.mongo_uri, {
+mongoose.connect(mongo_uri, {
   useNewUrlParser: true,
   useUnifiedTopology: true
 }).then(() => {

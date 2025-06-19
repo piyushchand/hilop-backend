@@ -192,23 +192,103 @@ const getDietLogByDate = async_handler(async (req, res, next) => {
   
   date.setHours(0, 0, 0, 0);
   
-  const diet_log = await DietLog.findOne({
+  // Get the diet plan to ensure we have all meal times and items
+  const diet_plan = await DietPlan.findOne({});
+  
+  if (!diet_plan) {
+    return res.status(404).json({
+      success: false,
+      error: 'Diet plan not found'
+    });
+  }
+  
+  // Find the user's diet log for the requested date
+  let diet_log = await DietLog.findOne({
     user: req.user.id,
     date: date
   });
   
-  // If no log exists for this date, return an empty log
+  // If no log exists for this date, create a new log structure with all meal times and items
   if (!diet_log) {
+    // Create a new diet log with all meal times and items from the diet plan
+    const meal_times = diet_plan.meal_times.map(plan_meal_time => {
+      // For each meal time in the plan, create a corresponding meal time in the log
+      return {
+        meal_time_id: plan_meal_time._id,
+        name: plan_meal_time.name,
+        total_consumed_calories: 0,
+        max_calories: plan_meal_time.max_calories || 0,
+        items: Array.isArray(plan_meal_time.options) ? plan_meal_time.options.map(plan_item => {
+          // For each item in the meal time, create a corresponding item in the log
+          return {
+            meal_time_id: plan_meal_time._id,
+            diet_item_id: plan_item._id,
+            name: plan_item.name,
+            calories: plan_item.calories,
+            is_checked: false, // Default to not checked
+            checked_at: null,
+            image: plan_item.image || '',
+            best_choice: plan_item.best_choice || false
+          };
+        }) : [] // Return empty array if items is undefined
+      };
+    });
+    
+    // Create the response object with all meal times and items
     return res.status(200).json({
       success: true,
       data: {
         user: req.user.id,
         date: date,
-        consumed_items: [],
-        total_calories: 0
+        total_calories: 0,
+        daily_target: diet_plan.daily_calories_target || 1200,
+        meal_times: meal_times
       }
     });
   }
+  
+  // If the log exists but some meal times or items are missing, add them with is_checked: false
+  diet_plan.meal_times.forEach(plan_meal_time => {
+    // Find the corresponding meal time in the log
+    let log_meal_time = diet_log.meal_times.find(mt => 
+      mt.meal_time_id && mt.meal_time_id.toString() === plan_meal_time._id.toString()
+    );
+    
+    // If the meal time doesn't exist in the log, add it
+    if (!log_meal_time) {
+      diet_log.meal_times.push({
+        meal_time_id: plan_meal_time._id,
+        name: plan_meal_time.name,
+        total_consumed_calories: 0,
+        max_calories: plan_meal_time.max_calories || 0,
+        items: []
+      });
+      log_meal_time = diet_log.meal_times[diet_log.meal_times.length - 1];
+    }
+    
+    // For each item in the plan's meal time, check if it exists in the log
+    if (Array.isArray(plan_meal_time.options)) {
+      plan_meal_time.options.forEach(plan_item => {
+        const item_exists = log_meal_time.items.some(item => 
+          item.diet_item_id && item.diet_item_id.toString() === plan_item._id.toString()
+        );
+        
+        // If the item doesn't exist in the log, add it with is_checked: false
+        if (!item_exists) {
+          log_meal_time.items.push({
+            meal_time_id: plan_meal_time._id,
+            diet_item_id: plan_item._id,
+            name: plan_item.name,
+            calories: plan_item.calories,
+            is_checked: false, // Default to not checked
+            checked_at: null,
+            image: plan_item.image || '',
+            best_choice: plan_item.best_choice || false
+          });
+        }
+      });
+    }
+  });
   
   res.status(200).json({
     success: true,
