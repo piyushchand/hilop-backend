@@ -255,8 +255,18 @@ exports.get_users = async_handler(async (req, res) => {
   const limit = parseInt(req.query.limit, 10) || 10;
   const skip = (page - 1) * limit;
 
-  // Build query
+  // Build query conditions
   const query_conditions = {};
+  
+  // Search by name, email, or mobile number if provided
+  if (req.query.search) {
+    const searchTerm = req.query.search.trim();
+    query_conditions.$or = [
+      { name: { $regex: searchTerm, $options: 'i' } },
+      { email: { $regex: searchTerm, $options: 'i' } },
+      { mobile_number: { $regex: searchTerm.replace(/^\+/, ''), $options: 'i' } } // Remove + prefix if present
+    ];
+  }
   
   // Filter by admin status if requested
   if (req.query.is_admin === 'true') {
@@ -270,6 +280,22 @@ exports.get_users = async_handler(async (req, res) => {
     query_conditions.is_verified = true;
   } else if (req.query.is_verified === 'false') {
     query_conditions.is_verified = false;
+  }
+  
+  // Filter by date range if provided
+  if (req.query.start_date && req.query.end_date) {
+    try {
+      const startDate = new Date(req.query.start_date);
+      const endDate = new Date(req.query.end_date);
+      endDate.setHours(23, 59, 59, 999); // Set to end of day
+      
+      query_conditions.createdAt = {
+        $gte: startDate,
+        $lte: endDate
+      };
+    } catch (error) {
+      console.error('Invalid date format:', error);
+    }
   }
 
   // Get total count

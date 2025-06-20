@@ -43,7 +43,8 @@ const UserSchema = new mongoose.Schema({
     default: false
   },
   is_admin: {
-    type: Boolean
+    type: Boolean,
+    default: false
   },
   hilop_coins: {
     type: Number,
