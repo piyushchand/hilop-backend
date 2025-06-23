@@ -55,7 +55,6 @@ const WhyChooseUsSchema = new mongoose.Schema({
 const KeyIngredientSchema = new mongoose.Schema({
   image: {
     type: String,
-    required: [true, 'Ingredient image is required']
   },
   title: TranslatedString,
   description: TranslatedString
@@ -64,14 +63,7 @@ const KeyIngredientSchema = new mongoose.Schema({
 
 const ProductSchema = new mongoose.Schema({
   images: {
-    type: [String],
-    required: [true, 'At least one product image is required'],
-    validate: {
-      validator: function(v) {
-        return v.length > 0;
-      },
-      message: 'Product must have at least one image'
-    }
+    type: [String]
   },
   name: {
     type: TranslatedString,

@@ -113,7 +113,7 @@ const key_ingredients_validation = [
     .isArray().withMessage('Key ingredients must be an array'),
   
   body('key_ingredients.*.image')
-    .notEmpty().withMessage('Ingredient image is required')
+    .optional()
     .isString().withMessage('Image must be a string URL'),
   
   body('key_ingredients.*.title.en')
@@ -138,10 +138,14 @@ const key_ingredients_validation = [
  */
 const create_product_validation = [
   body('images')
-    .isArray({ min: 1 }).withMessage('At least one product image is required')
+    .optional()
     .custom(images => {
-      return images.every(url => typeof url === 'string' && url.trim() !== '');
-    }).withMessage('All image URLs must be non-empty strings'),
+      // If images are provided, ensure they're all valid strings
+      if (images && images.length > 0) {
+        return images.every(url => typeof url === 'string' && url.trim() !== '');
+      }
+      return true;
+    }).withMessage('If provided, all image URLs must be non-empty strings'),
   
   ...translated_string_validation('name'),
   ...translated_string_validation('label'),
@@ -173,10 +177,9 @@ const update_product_validation = [
   
   body('images')
     .optional()
-    .isArray({ min: 1 }).withMessage('At least one product image is required')
     .custom(images => {
       return images.every(url => typeof url === 'string' && url.trim() !== '');
-    }).withMessage('All image URLs must be non-empty strings'),
+    }),
   
   body('name')
     .optional()
@@ -373,7 +376,7 @@ const update_product_validation = [
   
   body('key_ingredients.*.image')
     .if(body('key_ingredients').exists())
-    .notEmpty().withMessage('Ingredient image is required')
+    .optional()
     .isString().withMessage('Image must be a string URL'),
   
   body('key_ingredients.*.title')
