@@ -44,6 +44,7 @@ const get_folder_name = (entity_type) => {
   if (entity_type === 'user') return 'user';
   if (entity_type === 'product') return 'product';
   if (entity_type === 'diet') return 'diet';
+  if (entity_type === 'brand') return 'brand';
   return 'misc';
 };
 
