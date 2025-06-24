@@ -11,10 +11,6 @@ const config = {
       origin: '*', // Allow all origins in development
       options_success_status: 200
     },
-    google_oauth: {
-      client_id: process.env.GOOGLE_CLIENT_ID,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET
-    }
   },
   production: {
     port: process.env.PORT || 3000,
@@ -25,10 +21,6 @@ const config = {
       origin: process.env.CORS_ORIGIN || '*', // Restrict to specific domains in production
       options_success_status: 200
     },
-    google_oauth: {
-      client_id: process.env.GOOGLE_CLIENT_ID,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET
-    }
   },
   test: {
     port: process.env.PORT || 3000,
@@ -39,14 +31,10 @@ const config = {
       origin: '*',
       options_success_status: 200
     },
-    google_oauth: {
-      client_id: 'test_client_id',
-      client_secret: 'test_client_secret'
-    },
     razorpay: {
       key_id: 'test_razorpay_key_id',
       key_secret: 'test_razorpay_key_secret'
-    }
+    },
   }
 };
 

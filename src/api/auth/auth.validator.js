@@ -67,16 +67,20 @@ const login_validation = [
 ];
 
 /**
- * Validation rules for Google authentication
+ * Validation rules for Firebase authentication
  */
-const google_auth_validation = [
+const firebase_auth_validation = [
   body('idToken')
-    .notEmpty().withMessage('Google ID token is required')
+    .notEmpty().withMessage('Firebase ID token is required'),
+  
+  body('fcm_token')
+    .optional()
+    .isString().withMessage('FCM token must be a string')
 ];
 
 module.exports = {
   register_validation,
   otp_validation,
   login_validation,
-  google_auth_validation
+  firebase_auth_validation
 };

@@ -280,11 +280,11 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc    Authenticate with Google
- * @route   POST /api/v1/auth/google
+ * @desc    Authenticate with Firebase
+ * @route   POST /api/v1/auth/firebase
  * @access  Public
  */
-exports.google_auth = asyncHandler(async (req, res) => {
+exports.firebase_auth = asyncHandler(async (req, res) => {
   // Validate request data
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -297,12 +297,12 @@ exports.google_auth = asyncHandler(async (req, res) => {
   const { idToken, fcm_token } = req.body;
 
   try {
-    // Verify the Google token
-    const googleAuthService = require('../../../utils/googleAuthService');
-    const google_user_info = await googleAuthService.verify_google_token(idToken);
+    // Verify the Firebase token
+    const firebaseAuthService = require('../../../utils/firebaseAuthService');
+    const firebase_user_info = await firebaseAuthService.verify_firebase_token(idToken);
     
-    // Check if user already exists with this Google ID
-    let user = await User.findOne({ google_id: google_user_info.google_id });
+    // Check if user already exists with this Firebase UID
+    let user = await User.findOne({ firebase_uid: firebase_user_info.firebase_uid });
     
     if (user) {
       // Update FCM token if provided
@@ -316,7 +316,7 @@ exports.google_auth = asyncHandler(async (req, res) => {
       
       return res.status(200).json({
         success: true,
-        message: 'Google authentication successful',
+        message: 'Firebase authentication successful',
         token,
         data: {
           user: {
@@ -334,12 +334,12 @@ exports.google_auth = asyncHandler(async (req, res) => {
     }
     
     // Check if user exists with the same email
-    user = await User.findOne({ email: google_user_info.email });
+    user = await User.findOne({ email: firebase_user_info.email });
     
     if (user) {
-      // Update existing user with Google ID
-      user.google_id = google_user_info.google_id;
-      user.auth_type = 'google';
+      // Update existing user with Firebase UID
+      user.firebase_uid = firebase_user_info.firebase_uid;
+      user.auth_type = 'firebase';
       
       // If user wasn't verified before, verify them now
       if (!user.is_verified) {
@@ -347,8 +347,8 @@ exports.google_auth = asyncHandler(async (req, res) => {
       }
       
       // Update profile image if user doesn't have one
-      if (!user.profile_image && google_user_info.profile_image) {
-        user.profile_image = google_user_info.profile_image;
+      if (!user.profile_image && firebase_user_info.profile_image) {
+        user.profile_image = firebase_user_info.profile_image;
       }
       
       // Update FCM token if provided
@@ -363,7 +363,7 @@ exports.google_auth = asyncHandler(async (req, res) => {
       
       return res.status(200).json({
         success: true,
-        message: 'Google authentication successful. Linked with existing account.',
+        message: 'Firebase authentication successful. Linked with existing account.',
         token,
         data: {
           user: {
@@ -381,26 +381,26 @@ exports.google_auth = asyncHandler(async (req, res) => {
     }
     
     // User doesn't exist, check if we have all required information
-    if (!google_user_info.email || !google_user_info.name) {
+    if (!firebase_user_info.email) {
       return res.status(400).json({
         success: false,
-        message: 'Insufficient information from Google. Email and name are required.'
+        message: 'Insufficient information from Firebase. Email is required.'
       });
     }
     
-    // Create a new user with Google information
+    // Create a new user with Firebase information
     // Generate a placeholder mobile number (will need to be updated by user)
-    const placeholder_mobile = `google_${Date.now()}`;
+    const placeholder_mobile = `firebase_${Date.now()}`;
     
     const new_user = await User.create({
-      name: google_user_info.name,
-      email: google_user_info.email,
+      name: firebase_user_info.name || 'User',
+      email: firebase_user_info.email,
       mobile_number: placeholder_mobile,
       birthdate: new Date(), // Placeholder birthdate
-      google_id: google_user_info.google_id,
-      auth_type: 'google',
-      is_verified: true,
-      profile_image: google_user_info.profile_image || null
+      firebase_uid: firebase_user_info.firebase_uid,
+      auth_type: 'firebase',
+      is_verified: firebase_user_info.email_verified,
+      profile_image: firebase_user_info.profile_image || null
     });
     
     // Update FCM token if provided
@@ -415,7 +415,7 @@ exports.google_auth = asyncHandler(async (req, res) => {
     // Return response with token and flag indicating profile completion needed
     res.status(201).json({
       success: true,
-      message: 'Google authentication successful. Account created.',
+      message: 'Firebase authentication successful. Account created.',
       token,
       profile_incomplete: true,
       data: {
@@ -434,7 +434,7 @@ exports.google_auth = asyncHandler(async (req, res) => {
   } catch (error) {
     return res.status(401).json({
       success: false,
-      message: `Google authentication failed: ${error.message}`
+      message: `Firebase authentication failed: ${error.message}`
     });
   }
 });

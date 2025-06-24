@@ -51,14 +51,14 @@ const UserSchema = new mongoose.Schema({
     default: 0,
     min: [0, 'Hilop coins cannot be negative']
   },
-  google_id: {
+  firebase_uid: {
     type: String,
     unique: true,
     sparse: true
   },
   auth_type: {
     type: String,
-    enum: ['local', 'google'],
+    enum: ['local', 'firebase'],
     default: 'local'
   },
   fcm_token: {
