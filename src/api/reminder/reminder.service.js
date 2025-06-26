@@ -74,9 +74,27 @@ exports.create_reminders_from_order = async (order, user_id) => {
  */
 exports.get_pending_reminders = async () => {
   const now = new Date();
+  
+  // Create an array of times to check (current time and previous 4 minutes)
+  // This ensures we don't miss reminders between cron job runs
+  const times_to_check = [];
+  
+  // Add current time
   const current_hour = now.getHours();
   const current_minute = now.getMinutes();
   const current_time = `${current_hour.toString().padStart(2, '0')}:${current_minute.toString().padStart(2, '0')}`;
+  times_to_check.push(current_time);
+  
+  // Add previous 4 minutes
+  for (let i = 1; i <= 4; i++) {
+    const previous_time = new Date(now.getTime() - i * 60000); // Subtract i minutes in milliseconds
+    const prev_hour = previous_time.getHours();
+    const prev_minute = previous_time.getMinutes();
+    const time_string = `${prev_hour.toString().padStart(2, '0')}:${prev_minute.toString().padStart(2, '0')}`;
+    times_to_check.push(time_string);
+  }
+  
+  console.log(`Checking reminders for times: ${times_to_check.join(', ')}`);
   
   // Get all active reminders
   const reminders = await Reminder.find({ is_active: true })
@@ -90,7 +108,7 @@ exports.get_pending_reminders = async () => {
     // Check morning reminder
     if (reminder.morning_reminder && 
         reminder.morning_reminder.enabled && 
-        reminder.morning_reminder.time === current_time) {
+        times_to_check.includes(reminder.morning_reminder.time)) {
       pending_reminders.push({
         reminder,
         time_of_day: 'morning',
@@ -101,7 +119,7 @@ exports.get_pending_reminders = async () => {
     // Check afternoon reminder
     if (reminder.afternoon_reminder && 
         reminder.afternoon_reminder.enabled && 
-        reminder.afternoon_reminder.time === current_time) {
+        times_to_check.includes(reminder.afternoon_reminder.time)) {
       pending_reminders.push({
         reminder,
         time_of_day: 'afternoon',
@@ -112,7 +130,7 @@ exports.get_pending_reminders = async () => {
     // Check night reminder
     if (reminder.night_reminder && 
         reminder.night_reminder.enabled && 
-        reminder.night_reminder.time === current_time) {
+        times_to_check.includes(reminder.night_reminder.time)) {
       pending_reminders.push({
         reminder,
         time_of_day: 'night',

@@ -1,7 +1,6 @@
 /**
  * Reminder Cron Job
  * Scheduled job that checks for and sends medication and diet reminders
- * Also sends daily test notifications to all users at 12PM and 6PM
  */
 const cron = require('node-cron');
 const notification_service = require('../src/api/reminder/notification.service');
@@ -10,14 +9,14 @@ const diet_notification_service = require('../src/api/diet/diet_notification.ser
 const User = require('../src/api/user/user.model');
 const firebase = require('../config/firebase');
 
-// Initialize cron job to run every minute
+// Initialize cron job to run every 5 minutes
 // This will check for any reminders that need to be sent
 const initialize_reminder_cron = () => {
   console.log('Initializing reminder cron job for medications and diet logs');
   
-  // Schedule task to run every minute
-  // Format: '* * * * *' (minute, hour, day of month, month, day of week)
-  cron.schedule('* * * * *', async () => {
+  // Schedule task to run every 5 minutes
+  // Format: '*/5 * * * *' (minute, hour, day of month, month, day of week)
+  cron.schedule('*/5 * * * *', async () => {
     try {
       // console.log(`Running medication reminder check: ${new Date().toISOString()}`);
       

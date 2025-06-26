@@ -124,7 +124,7 @@ const send_multicast_notification = async (tokens, notification, data = {}) => {
     };
 
     // Send the message
-    const response = await admin.messaging().sendMulticast(message);
+    const response = await admin.messaging().sendEachForMulticast(message);
     console.log(`Sent ${response.successCount} messages successfully`);
     return response;
   } catch (error) {
