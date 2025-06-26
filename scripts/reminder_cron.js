@@ -1,11 +1,14 @@
 /**
  * Reminder Cron Job
  * Scheduled job that checks for and sends medication and diet reminders
+ * Also sends daily test notifications to all users at 12PM and 6PM
  */
 const cron = require('node-cron');
 const notification_service = require('../src/api/reminder/notification.service');
 const dosage_controller = require('../src/api/dosage/dosage_checkin.controller');
 const diet_notification_service = require('../src/api/diet/diet_notification.service');
+const User = require('../src/api/user/user.model');
+const firebase = require('../config/firebase');
 
 // Initialize cron job to run every minute
 // This will check for any reminders that need to be sent
@@ -44,7 +47,69 @@ const initialize_reminder_cron = () => {
     }
   });
   
+  // Schedule task to send test notifications to all users at 12PM daily
+  cron.schedule('0 12 * * *', async () => {
+    try {
+      await send_test_notification_to_all_users('12PM');
+    } catch (error) {
+      console.error('Error sending 12PM test notifications:', error);
+    }
+  });
+
+  // Schedule task to send test notifications to all users at 6PM daily
+  cron.schedule('0 18 * * *', async () => {
+    try {
+      await send_test_notification_to_all_users('6PM');
+    } catch (error) {
+      console.error('Error sending 6PM test notifications:', error);
+    }
+  });
+  
   console.log('Reminder cron job initialized successfully');
 };
+
+/**
+ * Send test notification to all users
+ * @param {String} time - The time of notification (12PM or 6PM)
+ * @returns {Promise} - Promise that resolves when notifications are sent
+ */
+async function send_test_notification_to_all_users(time) {
+  try {
+    console.log(`Sending test notification to all users at ${time}`);
+    
+    // Find all users with FCM tokens
+    const users = await User.find({ fcm_token: { $ne: null } });
+    
+    if (users.length === 0) {
+      console.log('No users with FCM tokens found');
+      return;
+    }
+    
+    // Extract FCM tokens
+    const tokens = users.map(user => user.fcm_token).filter(Boolean);
+    
+    // Create notification payload
+    const notification = {
+      title: 'Hilop Daily Update',
+      body: `This is your ${time} daily notification from Hilop`
+    };
+    
+    // Additional data for the app
+    const data = {
+      type: 'daily_test',
+      time: time,
+      click_action: 'TEST_NOTIFICATION'
+    };
+    
+    // Send multicast notification to all tokens
+    const result = await firebase.send_multicast_notification(tokens, notification, data);
+    
+    console.log(`Test notification at ${time} sent to ${result.successCount} users (${result.failureCount} failed)`);
+    return result;
+  } catch (error) {
+    console.error(`Error sending test notification at ${time}:`, error);
+    throw error;
+  }
+}
 
 module.exports = initialize_reminder_cron;
