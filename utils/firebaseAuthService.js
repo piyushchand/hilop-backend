@@ -3,46 +3,10 @@
  * Utilities for verifying Firebase ID tokens and extracting user information
  */
 const admin = require('firebase-admin');
-const config = require('../config/config');
+const firebase_init = require('../config/firebase');
 
-// Initialize Firebase Admin SDK if not already initialized
-if (!admin.apps.length) {
-  // Check if we have a service account JSON string in the environment
-  if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-    try {
-      // Parse the service account JSON string
-      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount)
-      });
-    } catch (error) {
-      console.error('Error initializing Firebase with service account JSON:', error);
-      // Fallback to individual credentials if available
-      if (config.firebase && config.firebase.project_id) {
-        admin.initializeApp({
-          credential: admin.credential.cert({
-            projectId: config.firebase.project_id,
-            clientEmail: config.firebase.client_email,
-            privateKey: config.firebase.private_key.replace(/\n/g, '\n')
-          })
-        });
-      } else {
-        throw new Error('Firebase initialization failed. No valid credentials found.');
-      }
-    }
-  } else if (config.firebase && config.firebase.project_id) {
-    // Use individual credential fields from config
-    admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId: config.firebase.project_id,
-        clientEmail: config.firebase.client_email,
-        privateKey: config.firebase.private_key.replace(/\n/g, '\n')
-      })
-    });
-  } else {
-    throw new Error('Firebase initialization failed. No credentials found.');
-  }
-}
+// Use the centralized Firebase initialization
+firebase_init.initialize_firebase();
 
 /**
  * Verify Firebase ID token and extract user information

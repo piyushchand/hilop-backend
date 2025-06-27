@@ -49,7 +49,12 @@ const initialize_reminder_cron = () => {
   // Schedule task to send test notifications to all users at 12PM daily
   cron.schedule('* * * * *', async () => {
     try {
-      await send_test_notification_to_all_users('12PM');
+      // Make sure Firebase is initialized before sending notifications
+      if (firebase.initialize_firebase()) {
+        await send_test_notification_to_all_users('12PM');
+      } else {
+        console.error('Failed to initialize Firebase for 12PM notifications');
+      }
     } catch (error) {
       console.error('Error sending 12PM test notifications:', error);
     }
@@ -58,7 +63,12 @@ const initialize_reminder_cron = () => {
   // Schedule task to send test notifications to all users at 6PM daily
   cron.schedule('0 18 * * *', async () => {
     try {
-      await send_test_notification_to_all_users('6PM');
+      // Make sure Firebase is initialized before sending notifications
+      if (firebase.initialize_firebase()) {
+        await send_test_notification_to_all_users('6PM');
+      } else {
+        console.error('Failed to initialize Firebase for 6PM notifications');
+      }
     } catch (error) {
       console.error('Error sending 6PM test notifications:', error);
     }
@@ -81,11 +91,16 @@ async function send_test_notification_to_all_users(time) {
     
     if (users.length === 0) {
       console.log('No users with FCM tokens found');
-      return;
+      return { successCount: 0, failureCount: 0 };
     }
     
-    // Extract FCM tokens
-    const tokens = users.map(user => user.fcm_token).filter(Boolean);
+    // Extract FCM tokens and filter out any null or empty values
+    const tokens = users.map(user => user.fcm_token).filter(token => token && token.trim() !== '');
+    
+    if (tokens.length === 0) {
+      console.log('No valid FCM tokens found after filtering');
+      return { successCount: 0, failureCount: 0 };
+    }
     
     // Create notification payload
     const notification = {
@@ -107,7 +122,8 @@ async function send_test_notification_to_all_users(time) {
     return result;
   } catch (error) {
     console.error(`Error sending test notification at ${time}:`, error);
-    throw error;
+    // Return a default result object instead of throwing
+    return { successCount: 0, failureCount: 0, error: error.message };
   }
 }
 

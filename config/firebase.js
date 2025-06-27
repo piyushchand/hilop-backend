@@ -12,36 +12,29 @@ const initialize_firebase = () => {
   try {
     // Check if Firebase is already initialized
     if (admin.apps.length === 0) {
-      // Two options for initialization:
-      // 1. Using a service account file path from env variable
-      // 2. Using a service account JSON string from env variable
-      
+      // Use service account file path from env variable
       if (process.env.FIREBASE_SERVICE_ACCOUNT_PATH) {
-        // Option 1: Use service account file
         const service_account_path = path.resolve(process.env.FIREBASE_SERVICE_ACCOUNT_PATH);
         
         if (fs.existsSync(service_account_path)) {
           admin.initializeApp({
             credential: admin.credential.cert(service_account_path)
           });
+          console.log('Firebase Admin SDK initialized successfully with service account file');
+          return true;
         } else {
           throw new Error(`Firebase service account file not found at: ${service_account_path}`);
         }
-      } else if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-        // Option 2: Use service account JSON string
-        const service_account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-        
-        admin.initializeApp({
-          credential: admin.credential.cert(service_account)
-        });
       } else {
-        throw new Error('Firebase service account not provided');
+        throw new Error('FIREBASE_SERVICE_ACCOUNT_PATH environment variable is required');
       }
-
-      console.log('Firebase Admin SDK initialized successfully');
+    } else {
+      // Firebase is already initialized
+      return true;
     }
   } catch (error) {
     console.error('Error initializing Firebase Admin SDK:', error);
+    return false;
   }
 };
 
@@ -55,7 +48,10 @@ const initialize_firebase = () => {
 const send_notification = async (token, notification, data = {}) => {
   try {
     // Initialize Firebase if not already initialized
-    initialize_firebase();
+    const initialized = initialize_firebase();
+    if (!initialized) {
+      throw new Error('Firebase Admin SDK not initialized');
+    }
 
     // Message payload
     const message = {
@@ -99,7 +95,16 @@ const send_notification = async (token, notification, data = {}) => {
 const send_multicast_notification = async (tokens, notification, data = {}) => {
   try {
     // Initialize Firebase if not already initialized
-    initialize_firebase();
+    const initialized = initialize_firebase();
+    if (!initialized) {
+      throw new Error('Firebase Admin SDK not initialized');
+    }
+
+    // Check if tokens array is valid
+    if (!tokens || !Array.isArray(tokens) || tokens.length === 0) {
+      console.warn('No valid FCM tokens provided for multicast notification');
+      return { successCount: 0, failureCount: 0 };
+    }
 
     // Message payload
     const message = {
