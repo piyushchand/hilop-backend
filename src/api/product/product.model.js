@@ -180,6 +180,33 @@ const ProductSchema = new mongoose.Schema({
     default: 30,
     description: 'Number of days the medicine in this product lasts'
   },
+  // Shipping dimensions and weight
+  weight: {
+    type: Number,
+    min: [0, 'Weight cannot be negative'],
+    default: 0.5, // Default weight in kg
+    description: 'Product weight in kilograms'
+  },
+  dimensions: {
+    length: {
+      type: Number,
+      min: [0, 'Length cannot be negative'],
+      default: 10, // Default length in cm
+      description: 'Product length in centimeters'
+    },
+    width: {
+      type: Number,
+      min: [0, 'Width cannot be negative'],
+      default: 10, // Default width in cm
+      description: 'Product width in centimeters'
+    },
+    height: {
+      type: Number,
+      min: [0, 'Height cannot be negative'],
+      default: 10, // Default height in cm
+      description: 'Product height in centimeters'
+    }
+  },
   test_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Test',

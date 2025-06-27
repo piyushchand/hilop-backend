@@ -12,21 +12,23 @@ const initialize_firebase = () => {
   try {
     // Check if Firebase is already initialized
     if (admin.apps.length === 0) {
-      // Use service account file path from env variable
-      if (process.env.FIREBASE_SERVICE_ACCOUNT_PATH) {
-        const service_account_path = path.resolve(process.env.FIREBASE_SERVICE_ACCOUNT_PATH);
-        
-        if (fs.existsSync(service_account_path)) {
+      // Use service account JSON string from env variable
+      if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+        try {
+          // Parse the service account JSON string
+          const service_account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+          
           admin.initializeApp({
-            credential: admin.credential.cert(service_account_path)
+            credential: admin.credential.cert(service_account)
           });
-          console.log('Firebase Admin SDK initialized successfully with service account file');
+          console.log('Firebase Admin SDK initialized successfully with service account JSON');
           return true;
-        } else {
-          throw new Error(`Firebase service account file not found at: ${service_account_path}`);
+        } catch (parseError) {
+          console.error('Error parsing FIREBASE_SERVICE_ACCOUNT:', parseError);
+          throw new Error('Invalid Firebase service account JSON format');
         }
       } else {
-        throw new Error('FIREBASE_SERVICE_ACCOUNT_PATH environment variable is required');
+        throw new Error('FIREBASE_SERVICE_ACCOUNT environment variable is required');
       }
     } else {
       // Firebase is already initialized

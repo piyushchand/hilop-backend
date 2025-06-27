@@ -64,8 +64,13 @@ const DELHIVERY_AUTH = {
 // Warehouse and return configuration
 const DELHIVERY_WAREHOUSE = {
   NAME: process.env.DELHIVERY_WAREHOUSE_NAME,
-  PIN: process.env.DELHIVERY_WAREHOUSE_PIN,
-  RETURN_PIN: process.env.DELHIVERY_RETURN_PIN
+  ADDRESS: process.env.DELHIVERY_WAREHOUSE_ADDRESS || 'B-4, 358, 7R, Hirra Bagh, Jagraon',
+  CITY: process.env.DELHIVERY_WAREHOUSE_CITY || 'Jagraon',
+  STATE: process.env.DELHIVERY_WAREHOUSE_STATE || 'Punjab',
+  COUNTRY: process.env.DELHIVERY_WAREHOUSE_COUNTRY || 'India',
+  PIN: process.env.DELHIVERY_WAREHOUSE_PIN || '142026',
+  PHONE: process.env.DELHIVERY_WAREHOUSE_PHONE || '8054435288',
+  RETURN_PIN: process.env.DELHIVERY_RETURN_PIN || '142026'
 };
 
 module.exports = {
