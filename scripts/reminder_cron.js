@@ -16,7 +16,7 @@ const initialize_reminder_cron = () => {
   
   // Schedule task to run every 5 minutes
   // Format: '*/5 * * * *' (minute, hour, day of month, month, day of week)
-  cron.schedule('* * * * *', async () => {
+  cron.schedule('*/5 * * * *', async () => {
     try {
       // console.log(`Running medication reminder check: ${new Date().toISOString()}`);
       
