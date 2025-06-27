@@ -22,6 +22,7 @@ const initialize_firebase = () => {
           let service_account;
           try {
             service_account = JSON.parse(service_account_str);
+            console.log('Service account JSON parsed successfully', service_account);
           } catch (initialParseError) {
             console.log('Initial JSON parse failed, attempting to clean the string...');
             
