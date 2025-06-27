@@ -3,9 +3,9 @@
  * Bootstraps the Express application
  */
 const dotenv = require('dotenv');
-
+dotenv.config({ path: './.env' });
 // Load environment variables
-dotenv.config();
+// dotenv.config();
 
 const app = require('./app');
 const connect_db = require('../config/database');
