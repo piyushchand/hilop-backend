@@ -15,17 +15,39 @@ const initialize_firebase = () => {
       // Use service account JSON string from env variable
       if (process.env.FIREBASE_SERVICE_ACCOUNT) {
         try {
-          // Parse the service account JSON string
-          const service_account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+          // Get the service account string and clean it up if needed
+          let service_account_str = process.env.FIREBASE_SERVICE_ACCOUNT;
           
+          // Try to parse the JSON string
+          let service_account;
+          try {
+            service_account = JSON.parse(service_account_str);
+          } catch (initialParseError) {
+            console.log('Initial JSON parse failed, attempting to clean the string...');
+            
+            // If parsing fails, try to clean up the string
+            // Replace single quotes with double quotes (common issue)
+            service_account_str = service_account_str.replace(/'/g, '"');
+            
+            // Try parsing again
+            try {
+              service_account = JSON.parse(service_account_str);
+            } catch (secondParseError) {
+              console.error('Failed to parse JSON after cleanup:', secondParseError);
+              throw new Error('Invalid Firebase service account JSON format. Please check your environment variable.');
+            }
+          }
+          
+          // Initialize Firebase with the parsed service account
           admin.initializeApp({
             credential: admin.credential.cert(service_account)
           });
+          
           console.log('Firebase Admin SDK initialized successfully with service account JSON');
           return true;
-        } catch (parseError) {
-          console.error('Error parsing FIREBASE_SERVICE_ACCOUNT:', parseError);
-          throw new Error('Invalid Firebase service account JSON format');
+        } catch (error) {
+          console.error('Error initializing Firebase with service account JSON:', error);
+          throw new Error(`Firebase initialization failed: ${error.message}`);
         }
       } else {
         throw new Error('FIREBASE_SERVICE_ACCOUNT environment variable is required');
