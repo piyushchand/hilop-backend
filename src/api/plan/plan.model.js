@@ -1,7 +1,3 @@
-/**
- * Plan model schema
- * Defines the structure for duration plan data in the database
- */
 const mongoose = require('mongoose');
 
 // Plan Schema

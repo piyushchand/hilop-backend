@@ -59,13 +59,6 @@ exports.get_cart = async_handler(async (req, res) => {
     select: 'name images price category is_active duration_days'
   });
 
-  // Products to add to cart
-  const products_to_add = new Map();
-  const added_products = [];
-
-  // Get is_initial_load parameter from request query
-  const is_initial_load = req.query.is_initial_load === 'true';
-
   // Find user's cart or create a new one if it doesn't exist
   let cart = await Cart.findOne({ user: req.user.id })
     .populate({
@@ -223,7 +216,6 @@ exports.get_cart = async_handler(async (req, res) => {
       selected_plan: plan_info,
       total_price: total_price,
       item_count: cart_items.length,
-      auto_added_products: added_products.length > 0 ? added_products : null
     }
   });
 });
@@ -510,6 +502,14 @@ exports.apply_cart_plan = async_handler(async (req, res) => {
     return res.status(404).json({
       success: false,
       message: 'Cart not found'
+    });
+  }
+
+  // Check if a coupon is already applied to the cart
+  if (cart.coupon) {
+    return res.status(400).json({
+      success: false,
+      message: 'Cannot apply subscription plan when a coupon is already applied. Please remove the coupon first.'
     });
   }
   

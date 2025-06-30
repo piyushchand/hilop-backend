@@ -449,6 +449,22 @@ exports.apply_coupon = async_handler(async (req, res) => {
   const { code } = req.body;
   const user_id = req.user.id;
 
+   // Get user's cart
+   const cart = await Cart.findOne({ user: user_id }).populate('items.product');
+   if (!cart || cart.items.length === 0) {
+     return res.status(400).json({
+       success: false,
+       message: 'Your cart is empty'
+     });
+   }
+
+   if(cart.coupon) {
+     return res.status(400).json({
+       success: false,
+       message: 'Cannot apply coupon when a subscription plan is already applied.'
+     });
+   }
+
   // Find coupon
   const coupon = await Coupon.findOne({ code: code.toUpperCase() });
 
@@ -490,15 +506,6 @@ exports.apply_coupon = async_handler(async (req, res) => {
     return res.status(400).json({
       success: false,
       message: 'You are not eligible to use this coupon'
-    });
-  }
-
-  // Get user's cart
-  const cart = await Cart.findOne({ user: user_id }).populate('items.product');
-  if (!cart || cart.items.length === 0) {
-    return res.status(400).json({
-      success: false,
-      message: 'Your cart is empty'
     });
   }
 

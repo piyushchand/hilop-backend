@@ -1,9 +1,4 @@
 const mongoose = require('mongoose');
-
-/**
- * Treatment Plan Schema
- * Tracks recommended products, dosage schedule, and purchase progress
- */
 const treatment_plan_schema = new mongoose.Schema({
   user_id: {
     type: mongoose.Schema.Types.ObjectId,
@@ -56,7 +51,6 @@ const treatment_plan_schema = new mongoose.Schema({
   }
 });
 
-// Pre-save middleware to check if the plan is completed
 treatment_plan_schema.pre('save', function(next) {
   if (this.purchased_count >= this.total_count) {
     this.is_completed = true;
