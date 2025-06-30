@@ -74,71 +74,47 @@ exports.get_cart = async_handler(async (req, res) => {
   // Update available_coins from the user we already fetched
   const available_coins = current_user?.hilop_coins || 0;
 
-  // Calculate total price and handle inactive products
-  let subtotal = 0;
-  // Get cart-level selected plan if exists
-  const selected_plan = cart.selected_plan;
-  let plan_info = null;
-  
-  if (selected_plan) {
-    plan_info = {
-      id: selected_plan._id,
-      name: selected_plan.name,
-      months: selected_plan.months,
-      discount: selected_plan.discount,
-      discount_type: selected_plan.discount_type
-    };
-  }
-  
-  const cart_items = cart.items.map(item => {
-    const product = item.product;
-    
-    // Skip inactive products
-    if (!product || !product.is_active) {
-      return null;
-    }
-    
-    let unit_price = product.price.final_price;
-    let months_quantity = item.quantity;
-    let item_price = unit_price * item.quantity;
-    
-    // Apply plan discount if a plan is selected at cart level
-    if (selected_plan) {
-      // Calculate discounted price based on plan
-      if (selected_plan.discount > 0) {
-        if (selected_plan.discount_type === 'percentage') {
-          unit_price = unit_price * (1 - (selected_plan.discount / 100));
-        } else {
-          unit_price = Math.max(0, unit_price - selected_plan.discount);
-        }
+  // Calculate subtotal for active products
+  const cart_items = cart.items
+    .map(item => {
+      const product = item.product;
+      
+      // Skip inactive products
+      if (!product || !product.is_active) {
+        return null;
       }
       
-      // Calculate total price considering plan months
-      if (product.duration_days) {
-        // Product duration in months (30 days = 1 month)
-        const product_duration_months = product.duration_days / 30;
-        months_quantity = selected_plan.months;
-        item_price = unit_price * item.quantity;
-      } else {
-        months_quantity = selected_plan.months;
-        item_price = unit_price * item.quantity;
-      }
+      const unit_price = product.price.final_price;
+      const item_total = unit_price * item.quantity;
+      
+      return {
+        product_id: product._id,
+        name: product.name,
+        price: product.price,
+        images: product.images,
+        category: product.category,
+        quantity: item.quantity,
+        item_total: item_total
+      };
+    })
+    .filter(item => item !== null);
+  
+  // Calculate subtotal from all items
+  const subtotal = cart_items.reduce((sum, item) => sum + item.item_total, 0);
+  
+  // Calculate plan discount if a plan is selected
+  let plan_discount = 0;
+  const selected_plan = cart.selected_plan;
+  
+  if (selected_plan && selected_plan.discount > 0) {
+    if (selected_plan.discount_type === 'percentage') {
+      plan_discount = subtotal * (selected_plan.discount / 100);
+    } else {
+      plan_discount = Math.min(selected_plan.discount, subtotal);
     }
-    
-    subtotal += item_price;
-    
-    return {
-      product_id: product._id,
-      name: product.name,
-      price: product.price,
-      discounted_unit_price: unit_price,
-      images: product.images,
-      category: product.category,
-      quantity: item.quantity,
-      months_quantity: months_quantity,
-      item_total: item_price
-    };
-  }).filter(item => item !== null);
+    // Round to 2 decimal places
+    plan_discount = Math.round(plan_discount * 100) / 100;
+  }
 
   // Calculate discount from coins if enabled using the coin service
   let coin_discount_result = await coin_service.calculate_coin_discount(
@@ -178,8 +154,8 @@ exports.get_cart = async_handler(async (req, res) => {
     });
   }
   
-  // Calculate total discount (sum of coin and coupon discounts)
-  const total_discount = coin_discount + coupon_discount;
+  // Calculate total discount (sum of coin, coupon, and plan discounts)
+  const total_discount = coin_discount + coupon_discount + plan_discount;
   
   // Make sure total discount doesn't exceed the subtotal
   const capped_total_discount = Math.min(total_discount, subtotal);
@@ -187,19 +163,23 @@ exports.get_cart = async_handler(async (req, res) => {
   // If total discount exceeds subtotal, proportionally adjust individual discounts
   let final_coin_discount = coin_discount;
   let final_coupon_discount = coupon_discount;
+  let final_plan_discount = plan_discount;
   
   if (total_discount > subtotal && total_discount > 0) {
     // Distribute the capped discount proportionally
-    final_coin_discount = capped_total_discount * (coin_discount / total_discount);
-    final_coupon_discount = capped_total_discount * (coupon_discount / total_discount);
+    const total_discount_amount = coin_discount + coupon_discount + plan_discount;
+    final_coin_discount = (coin_discount / total_discount_amount) * capped_total_discount;
+    final_coupon_discount = (coupon_discount / total_discount_amount) * capped_total_discount;
+    final_plan_discount = (plan_discount / total_discount_amount) * capped_total_discount;
     
     // Round to 2 decimal places
     final_coin_discount = Math.round(final_coin_discount * 100) / 100;
     final_coupon_discount = Math.round(final_coupon_discount * 100) / 100;
+    final_plan_discount = Math.round(final_plan_discount * 100) / 100;
   }
   
-  // Calculate final total with both coin and coupon discounts
-  const total_price = Math.max(0, subtotal - final_coin_discount - final_coupon_discount);
+  // Calculate final total with all discounts
+  const total_price = Math.max(0, subtotal - final_coin_discount - final_coupon_discount - final_plan_discount);
 
   res.status(200).json({
     success: true,
@@ -213,9 +193,10 @@ exports.get_cart = async_handler(async (req, res) => {
       discount_percentage: discount_percentage,
       coupon: cart.coupon,
       coupon_discount: final_coupon_discount,
-      selected_plan: plan_info,
+      plan: cart.selected_plan,
+      plan_discount: final_plan_discount,
       total_price: total_price,
-      item_count: cart_items.length,
+      item_count: cart_items.length
     }
   });
 });
