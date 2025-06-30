@@ -388,14 +388,11 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
       });
     }
     
-    // Create a new user with Firebase information
-    // Generate a placeholder mobile number (will need to be updated by user)
-    const placeholder_mobile = `firebase_${Date.now()}`;
-    
+    // Create a new user with Firebase information    
     const new_user = await User.create({
       name: firebase_user_info.name || 'User',
       email: firebase_user_info.email,
-      mobile_number: placeholder_mobile,
+      mobile_number: firebase_user_info.mobile_number,
       birthdate: new Date(), // Placeholder birthdate
       firebase_uid: firebase_user_info.firebase_uid,
       auth_type: 'firebase',
@@ -424,6 +421,7 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
           name: new_user.name,
           email: new_user.email,
           mobile_number: new_user.mobile_number,
+          profile_image: new_user.profile_image,
           is_verified: new_user.is_verified,
           is_admin: new_user.is_admin,
           auth_type: new_user.auth_type,

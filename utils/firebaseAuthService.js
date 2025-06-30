@@ -17,7 +17,6 @@ const verify_firebase_token = async (idToken) => {
   try {
     // Verify the token
     const decodedToken = await admin.auth().verifyIdToken(idToken);
-    
     // Extract user information
     return {
       firebase_uid: decodedToken.uid,
@@ -25,7 +24,8 @@ const verify_firebase_token = async (idToken) => {
       name: decodedToken.name || null,
       profile_image: decodedToken.picture || null,
       email_verified: decodedToken.email_verified || false,
-      provider_id: decodedToken.firebase?.sign_in_provider || null
+      provider_id: decodedToken.firebase?.sign_in_provider || null,
+      mobile_number: decodedToken.phone_number || null
     };
   } catch (error) {
     throw new Error(`Failed to verify Firebase token: ${error.message}`);
