@@ -7,6 +7,7 @@ const Prescription = require('../prescription/prescription.model');
 const User = require('../user/user.model');
 const CoinRange = require('../coin/coin_range.model');
 const DosageCheckin = require('../dosage/dosage_checkin.model');
+const TreatmentPlan = require('../treatment_plan/treatment_plan.model');
 const { get_company_data } = require('../../../utils/companyService');
 const coin_service = require('../coin/coin_service');
 const async_handler = require('../../../middleware/async');
@@ -102,28 +103,37 @@ const check_eligibility = async_handler(async (req, res) => {
 
   const has_prescription = active_prescriptions > 0;
   
-    today.setHours(0, 0, 0, 0);
-    
-    const dosage_tracking = await DosageCheckin.findOne({
-      user: user_id,
-      is_active: true
-    });
-    
-    // Check if there are any dosages for today that can be checked in
-    has_active_dosages = !!(dosage_tracking && dosage_tracking.check_ins && 
-      dosage_tracking.check_ins.some(check_in => {
-        const check_in_date = new Date(check_in.date);
-        check_in_date.setHours(0, 0, 0, 0);
-        return check_in_date.getTime() === today.getTime();
-      }));
-    
+  today.setHours(0, 0, 0, 0);
+  
+  const dosage_tracking = await DosageCheckin.findOne({
+    user: user_id,
+    is_active: true
+  });
+  
+  // Check if there are any dosages for today that can be checked in
+  has_active_dosages = !!(dosage_tracking && dosage_tracking.check_ins && 
+    dosage_tracking.check_ins.some(check_in => {
+      const check_in_date = new Date(check_in.date);
+      check_in_date.setHours(0, 0, 0, 0);
+      return check_in_date.getTime() === today.getTime();
+    }));
+  
+  // Check for active treatment plans (not completed)
+  const active_treatment_plan = await TreatmentPlan.findOne({
+    user_id: user_id,
+    is_completed: false
+  });
+
+  const has_active_plan = !!active_treatment_plan;
+  
   res.status(200).json({
     success: true,
     weight_loss_eligible: weight_loss_eligible,
     diet_tracking_eligible: diet_tracking_eligible,
     has_prescription: has_prescription,
     next_kit: next_kit,
-    has_active_dosages: has_active_dosages
+    has_active_dosages: has_active_dosages,
+    has_active_plan: has_active_plan
   });
 });
 

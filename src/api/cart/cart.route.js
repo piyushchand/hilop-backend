@@ -12,7 +12,8 @@ const {
   clear_cart,
   toggle_use_coins,
   apply_cart_plan,
-  get_cart_count
+  get_cart_count,
+  get_purchased_products
 } = require('./cart.controller');
 const { protect } = require('../../../middleware/auth');
 
@@ -22,6 +23,8 @@ const router = express.Router();
 router.use(protect);
 
 // Routes
+router.get('/purchased-products', get_purchased_products);
+
 router.route('/')
   .get(get_cart)
   .post([

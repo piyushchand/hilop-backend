@@ -14,6 +14,40 @@ const coin_service = require('../coin/coin_service');
 const { get_company_data } = require('../../../utils/companyService');
 
 /**
+ * @desc    Get user's purchased products
+ * @route   GET /api/v1/cart/purchased-products
+ * @access  Private
+ */
+exports.get_purchased_products = async_handler(async (req, res) => {
+  // Get the current user with purchased products
+  const user = await User.findById(req.user.id, 'purchased_products')
+    .populate({
+      path: 'purchased_products',
+      select: 'name images',
+      match: { is_active: true }
+    });
+
+  if (!user) {
+    throw new ApiError('User not found', 404);
+  }
+
+  // Format the response to include only name and first image
+  const purchased_products = user.purchased_products
+    .filter(product => product) // Filter out any null/undefined products
+    .map(product => ({
+      _id: product._id,
+      name: product.name,
+      image: product.images && product.images.length > 0 ? product.images[0] : null
+    }));
+
+  res.status(200).json({
+    success: true,
+    count: purchased_products.length,
+    data: purchased_products
+  });
+});
+
+/**
  * @desc    Get user's cart with product details
  * @route   GET /api/v1/cart
  * @access  Private
@@ -42,81 +76,6 @@ exports.get_cart = async_handler(async (req, res) => {
     
   if (!cart) {
     cart = new Cart({ user: req.user.id, items: [] });
-  }
-  
-  // Create a set of existing product IDs in the cart for quick lookup
-  const existing_product_ids = new Set();
-  cart.items.forEach(item => {
-    if (item.product) {
-      let id;
-      if (typeof item.product === 'object' && item.product._id) {
-        id = item.product._id.toString();
-      } else if (item.product instanceof mongoose.Types.ObjectId) {
-        id = item.product.toString();
-      } else {
-        id = String(item.product);
-      }
-      existing_product_ids.add(id);
-    }
-  });
-
-  // Check if user has purchased products to add to cart and is_initial_load is true
-  if (is_initial_load && current_user.purchased_products && current_user.purchased_products.length > 0) {
-    // Add each purchased product to products_to_add map only if not already in cart
-    current_user.purchased_products.forEach(product => {
-      if (product && product.is_active) {
-        const product_id = product._id.toString();
-        
-        // Only add to products_to_add if not already in the cart
-        if (!existing_product_ids.has(product_id)) {
-          // Add to products_to_add with quantity 1
-          products_to_add.set(product_id, {
-            product: product,
-            quantity: 1
-          });
-          
-          added_products.push({
-            product_id: product_id,
-            name: product.name
-          });
-        }
-      }
-    });
-  }
-
-  // Keep track of whether we modify the cart
-  let cart_modified = false;
-  
-  // Add purchased products to the cart if not already there
-  if (products_to_add.size > 0) {
-    
-    for (const [product_id, product_info] of products_to_add.entries()) {
-      // Only add the product if it's not already in the cart
-      if (!existing_product_ids.has(product_id)) {
-        cart.items.push({
-          product: product_id,
-          quantity: 1
-        });
-        
-        cart_modified = true;
-      }
-    }
-  }
-  
-  // Save the cart if we added any products
-  if (cart_modified) {
-    await cart.save();
-    
-    // Re-fetch cart with populated fields
-    cart = await Cart.findOne({ user: req.user.id })
-      .populate({
-        path: 'items.product',
-        select: 'name images price category is_active duration_days'
-      })
-      .populate({
-        path: 'selected_plan',
-        select: 'name months discount discount_type'
-      });
   }
 
   // Update available_coins from the user we already fetched
