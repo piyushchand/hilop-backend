@@ -458,7 +458,7 @@ exports.apply_coupon = async_handler(async (req, res) => {
      });
    }
 
-   if(cart.coupon) {
+   if(cart.selected_plan) {
      return res.status(400).json({
        success: false,
        message: 'Cannot apply coupon when a subscription plan is already applied.'
