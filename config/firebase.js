@@ -3,57 +3,33 @@
  * Sets up Firebase Admin SDK for sending notifications
  */
 const admin = require('firebase-admin');
-const path = require('path');
-const fs = require('fs');
-const config = require('./config');
+// No need for path/fs/config for env-based init
 
 // Initialize Firebase Admin SDK with service account
 const initialize_firebase = () => {
   try {
-    // Check if Firebase is already initialized
     if (admin.apps.length === 0) {
-      // Use service account JSON string from env variable
-      if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-        try {
-          // Get the service account string and clean it up if needed
-          let service_account_str = process.env.FIREBASE_SERVICE_ACCOUNT;
-          
-          // Try to parse the JSON string
-          let service_account;
-          try {
-            service_account = JSON.parse(JSON.stringify(service_account_str));
-          } catch (initialParseError) {
-            console.log('Initial JSON parse failed, attempting to clean the string...');
-            
-            // If parsing fails, try to clean up the string
-            // Replace single quotes with double quotes (common issue)
-            service_account_str = service_account_str.replace(/'/g, '"');
-            
-            // Try parsing again
-            try {
-              service_account = JSON.parse(service_account_str);
-            } catch (secondParseError) {
-              console.error('Failed to parse JSON after cleanup:', secondParseError);
-              throw new Error('Invalid Firebase service account JSON format. Please check your environment variable.');
-            }
-          }
-          
-          // Initialize Firebase with the parsed service account
-          admin.initializeApp({
-            credential: admin.credential.cert(service_account)
-          });
-          
-          console.log('Firebase Admin SDK initialized successfully with service account JSON');
-          return true;
-        } catch (error) {
-          console.error('Error initializing Firebase with service account JSON:', error);
-          throw new Error(`Firebase initialization failed: ${error.message}`);
-        }
-      } else {
-        throw new Error('FIREBASE_SERVICE_ACCOUNT environment variable is required');
+      const project_id = process.env.FIREBASE_PROJECT_ID;
+      const client_email = process.env.FIREBASE_CLIENT_EMAIL;
+      let private_key = process.env.FIREBASE_PRIVATE_KEY;
+
+      if (!project_id || !client_email || !private_key) {
+        throw new Error('Missing one or more required Firebase environment variables: FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY');
       }
+
+      // Replace escaped newlines with real newlines for private key
+      private_key = private_key.replace(/\\n/g, '\n');
+
+      admin.initializeApp({
+        credential: admin.credential.cert({
+          project_id,
+          client_email,
+          private_key
+        })
+      });
+      console.log('Firebase Admin SDK initialized successfully with environment variables');
+      return true;
     } else {
-      // Firebase is already initialized
       return true;
     }
   } catch (error) {
