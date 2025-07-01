@@ -94,7 +94,8 @@ exports.get_cart = async_handler(async (req, res) => {
         images: product.images,
         category: product.category,
         quantity: item.quantity,
-        item_total: item_total
+        item_total: item_total,
+        duration_days: product.duration_days
       };
     })
     .filter(item => item !== null);
@@ -107,13 +108,20 @@ exports.get_cart = async_handler(async (req, res) => {
   const selected_plan = cart.selected_plan;
   
   if (selected_plan && selected_plan.discount > 0) {
-    if (selected_plan.discount_type === 'percentage') {
-      plan_discount = subtotal * (selected_plan.discount / 100);
-    } else {
-      plan_discount = Math.min(selected_plan.discount, subtotal);
+    // Calculate subtotal of only products that are eligible for plan discount (duration_days > 0)
+    const eligible_subtotal = cart_items.reduce((sum, item) => {
+      return item.duration_days > 0 ? sum + item.item_total : sum;
+    }, 0);
+    
+    if (eligible_subtotal > 0) {
+      if (selected_plan.discount_type === 'percentage') {
+        plan_discount = eligible_subtotal * (selected_plan.discount / 100);
+      } else {
+        plan_discount = Math.min(selected_plan.discount, eligible_subtotal);
+      }
+      // Round to 2 decimal places
+      plan_discount = Math.round(plan_discount * 100) / 100;
     }
-    // Round to 2 decimal places
-    plan_discount = Math.round(plan_discount * 100) / 100;
   }
 
   // Calculate discount from coins if enabled using the coin service
