@@ -454,6 +454,14 @@ exports.remove_from_cart = async_handler(async (req, res) => {
   cart.items = cart.items.filter(item => 
     item.product.toString() !== product_id
   );
+  
+  // If cart becomes empty, remove any applied plan and coupon
+  if (cart.items.length === 0) {
+    cart.selected_plan = null;
+    cart.coupon = null;
+    cart.use_coins = false;
+    console.log('Cart is now empty, removed plan and coupon');
+  }
 
   // Save cart
   await cart.save();
@@ -484,6 +492,12 @@ exports.clear_cart = async_handler(async (req, res) => {
 
   // Clear cart items
   cart.items = [];
+  
+  // Remove any applied plan and coupon when clearing the cart
+  cart.selected_plan = null;
+  cart.coupon = null;
+  cart.use_coins = false;
+  console.log('Cart cleared, removed plan and coupon');
 
   // Save cart
   await cart.save();
