@@ -4,13 +4,81 @@
  */
 const { validationResult } = require('express-validator');
 const Cart = require('./cart.model');
-const User = require('../user/user.model');
 const Product = require('../product/product.model');
+const User = require('../user/user.model');
 const Plan = require('../plan/plan.model');
-const Order = require('../order/order.model');
 const async_handler = require('../../../middleware/async');
 const mongoose = require('mongoose');
 const coin_service = require('../coin/coin_service');
+
+/**
+ * Calculate applicable plan discounts for products in cart
+ * @param {Array} cart_items - Array of cart items with product details
+ * @returns {Array} - Array of plans with calculated discounts
+ */
+const calculate_plan_discounts = async (cart_items) => {
+  try {
+    // Get all active plans sorted by months
+    const plans = await Plan.find({ is_active: true }).sort('months');
+    
+    // Calculate eligible subtotal for each plan
+    const plans_with_discounts = await Promise.all(plans.map(async (plan) => {
+      let eligible_subtotal = 0;
+      let eligible_items = [];
+      
+      // Calculate eligible subtotal for this plan
+      cart_items.forEach(item => {
+        if (item.duration_days > 0) {
+          // Calculate how many items are needed for this plan's duration
+          const product_months = item.duration_days / 30; // Convert days to months
+          const quantity_needed = Math.ceil(plan.months / product_months);
+          
+          // Calculate subtotal for the required quantity (max 1 per month)
+          const item_price = item.item_total / item.quantity; // Get price per item
+          const item_subtotal = item_price * Math.min(quantity_needed, item.quantity);
+          
+          eligible_subtotal += item_subtotal;
+          eligible_items.push({
+            product_id: item.product_id,
+            name: item.name,
+            quantity_in_cart: item.quantity,
+            quantity_needed: quantity_needed,
+            quantity_used: Math.min(quantity_needed, item.quantity),
+            item_subtotal: item_subtotal
+          });
+        }
+      });
+      
+      // Calculate discount amount
+      let discount_amount = 0;
+      if (eligible_subtotal > 0 && plan.discount > 0) {
+        if (plan.discount_type === 'percentage') {
+          discount_amount = eligible_subtotal * (plan.discount / 100);
+        } else {
+          discount_amount = Math.min(plan.discount, eligible_subtotal);
+        }
+        discount_amount = Math.round(discount_amount * 100) / 100; // Round to 2 decimal places
+      }
+      
+      return {
+        _id: plan._id,
+        name: plan.name,
+        months: plan.months,
+        discount: plan.discount,
+        discount_type: plan.discount_type,
+        eligible_subtotal: Math.round(eligible_subtotal * 100) / 100,
+        discount_amount: discount_amount,
+        eligible_items: eligible_items
+      };
+    }));
+    
+    return plans_with_discounts;
+  } catch (error) {
+    console.error('Error calculating plan discounts:', error);
+    return [];
+  }
+};
+
 const { get_company_data } = require('../../../utils/companyService');
 
 /**
@@ -189,6 +257,8 @@ exports.get_cart = async_handler(async (req, res) => {
   // Calculate final total with all discounts
   const total_price = Math.max(0, subtotal - final_coin_discount - final_coupon_discount - final_plan_discount);
 
+  let plan_discounts = await calculate_plan_discounts(cart_items);
+
   res.status(200).json({
     success: true,
     data: {
@@ -203,6 +273,7 @@ exports.get_cart = async_handler(async (req, res) => {
       coupon_discount: final_coupon_discount,
       plan: cart.selected_plan,
       plan_discount: final_plan_discount,
+      available_plans: plan_discounts,
       total_price: total_price,
       item_count: cart_items.length
     }

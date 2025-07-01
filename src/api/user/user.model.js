@@ -23,7 +23,7 @@ const UserSchema = new mongoose.Schema({
   },
   mobile_number: {
     type: String,
-    required: [true, 'Please provide a mobile number'],
+    required: [false, 'Please provide a mobile number'],
     unique: true
   },
   birthdate: {
