@@ -25,7 +25,7 @@ const verify_firebase_token = async (idToken) => {
       profile_image: decodedToken.picture || null,
       email_verified: decodedToken.email_verified || false,
       provider_id: decodedToken.firebase?.sign_in_provider || null,
-      mobile_number: decodedToken.phone_number || null
+      mobile_number: decodedToken.phone_number || "1234567890"
     };
   } catch (error) {
     throw new Error(`Failed to verify Firebase token: ${error.message}`);
