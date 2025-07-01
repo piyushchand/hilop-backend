@@ -517,7 +517,7 @@ exports.apply_cart_plan = async_handler(async (req, res) => {
     
     // Adjust quantities based on plan months and product duration
     cart.items.forEach(item => {
-      if (item.product && item.product.duration_days) {
+      if (item.product && item.product.duration_days > 0) {
         // Calculate how many months the current quantity represents
         const productMonthQuantity = item.product.duration_days / 30;
         
