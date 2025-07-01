@@ -392,7 +392,6 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
     const new_user = await User.create({
       name: firebase_user_info.name || 'User',
       email: firebase_user_info.email,
-      mobile_number: firebase_user_info.mobile_number,
       birthdate: new Date(), // Placeholder birthdate
       firebase_uid: firebase_user_info.firebase_uid,
       auth_type: 'firebase',
