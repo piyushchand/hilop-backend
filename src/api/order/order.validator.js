@@ -12,22 +12,6 @@ const create_order_validation = [
     .notEmpty().withMessage('Shipping address ID is required')
     .isMongoId().withMessage('Invalid shipping address ID format'),
   
-  body('payment_method')
-    .notEmpty().withMessage('Payment method is required')
-    .isIn(['razorpay', 'cod']).withMessage('Payment method must be either razorpay or cod'),
-  
-  body('razorpay_payment_id')
-    .if(body('payment_method').equals('razorpay'))
-    .notEmpty().withMessage('Razorpay payment ID is required for Razorpay payments'),
-  
-  body('razorpay_order_id')
-    .if(body('payment_method').equals('razorpay'))
-    .notEmpty().withMessage('Razorpay order ID is required for Razorpay payments'),
-  
-  body('razorpay_signature')
-    .if(body('payment_method').equals('razorpay'))
-    .notEmpty().withMessage('Razorpay signature is required for Razorpay payments'),
-  
   body('notes')
     .optional()
     .isLength({ max: 500 }).withMessage('Notes cannot be more than 500 characters')

@@ -370,9 +370,8 @@ exports.create_order = async_handler(async (req, res) => {
  * Helper function to update treatment plan progress when an order is placed
  * @param {Array} cart_items - Cart items from the order
  * @param {String} user_id - The user ID
- * @param {String} order_id - The order ID
  */
-const update_treatment_plan_progress = async (cart_items, user_id, order_id) => {
+const update_treatment_plan_progress = async (cart_items, user_id) => {
   try {
 
     // get active treatment plans for user

@@ -297,6 +297,7 @@ const WeightLossTracking = require('../weight_loss_tracking/weight_loss_tracking
 // const User = require('../user/user.model');
 // const Cart = require('../cart/cart.model');
 const { create_order, verify_address } = require('../../../utils/delhiveryService');
+const { DELHIVERY_WAREHOUSE } = require('../../../config/delhiveryConfig');
 
 /**
  * Process actions after successful payment
@@ -317,12 +318,6 @@ const process_successful_payment = async (payment) => {
         { $inc: { hilop_coins: -payment.coins_used } }
       );
     }
-
-    // Clear user's cart
-    await Cart.findOneAndUpdate(
-      { user: payment.user },
-      { $set: { items: [], use_coins: false } }
-    );
 
     // Create an order based on the payment (using models already required at the top level)
     
@@ -632,21 +627,19 @@ const process_successful_payment = async (payment) => {
       console.error(`Error initializing weight loss tracking for order ${order.order_number}:`, weightLossError);
       // Non-critical error, continue with order processing
     }
-    
     // Create delivery order with Delhivery
     try {
       // First verify the address with Delhivery (using service already required at the top level)
       
-      // Prepare address data for verification
+      // Prepare data for Delhivery address verification
       const addressData = {
         name: shipping_address.name,
-        phone_number: shipping_address.phone_number,
+        phone: shipping_address.phone_number,
         address: shipping_address.address,
-        landmark: shipping_address.landmark || '',
         city: shipping_address.city,
-        zipcode: shipping_address.zipcode,
         state: shipping_address.state,
-        country: shipping_address.country
+        country: shipping_address.country,
+        pin: shipping_address.zipcode
       };
       
       // Verify address with Delhivery
@@ -667,24 +660,47 @@ const process_successful_payment = async (payment) => {
         `${item.name} x ${item.quantity}`
       ).join(', ');
       
-      // Calculate total weight (assuming 0.5kg per item as default)
-      const total_weight = order.items.reduce((sum, item) => sum + (item.quantity * 0.5), 0);
+      // Calculate total weight based on actual product weights
+      const total_weight = order.items.reduce((sum, item) => {
+        const product = products.find(p => p._id.toString() === item.product.toString());
+        const product_weight = product && product.weight ? product.weight : 0.5; // Use product weight or default to 0.5kg
+        return sum + (item.quantity * product_weight);
+      }, 0);
+      
+      // Calculate package dimensions based on the largest product dimensions
+      const package_dimensions = products.reduce((dimensions, product) => {
+        if (product.dimensions) {
+          dimensions.length = Math.max(dimensions.length, product.dimensions.length || 10);
+          dimensions.width = Math.max(dimensions.width, product.dimensions.width || 10);
+          dimensions.height = Math.max(dimensions.height, product.dimensions.height || 10);
+        }
+        return dimensions;
+      }, { length: 10, width: 10, height: 10 }); // Default dimensions if no products have dimensions
       
       // Prepare data for Delhivery order creation
       const delhiveryOrderData = {
+        // Pickup details from centralized warehouse configuration
+        pickup_name: DELHIVERY_WAREHOUSE.NAME,
+        pickup_address: DELHIVERY_WAREHOUSE.ADDRESS,
+        pickup_city: DELHIVERY_WAREHOUSE.CITY,
+        pickup_state: DELHIVERY_WAREHOUSE.STATE,
+        pickup_country: DELHIVERY_WAREHOUSE.COUNTRY,
+        pickup_pincode: DELHIVERY_WAREHOUSE.PIN,
+        pickup_phone: DELHIVERY_WAREHOUSE.PHONE,
+        // Delivery details
         customer_name: shipping_address.name,
         customer_phone: shipping_address.phone_number,
         delivery_address: `${shipping_address.address}, ${shipping_address.landmark ? shipping_address.landmark + ', ' : ''}${shipping_address.city}, ${shipping_address.state}, ${shipping_address.country}`,
         delivery_pincode: shipping_address.zipcode,
         order_id: order.order_number,
-        payment_method: order.payment.method === 'cod' ? 'COD' : 'Prepaid',
+        payment_method: 'Prepaid', // Always prepaid for Razorpay payments
         total_amount: order.total.toString(),
         product_description: product_description,
         package_weight: total_weight.toString(),
         package_dimensions: {
-          length: '10', // Default values, can be customized based on products
-          width: '10',
-          height: '10'
+          length: package_dimensions.length.toString(),
+          width: package_dimensions.width.toString(),
+          height: package_dimensions.height.toString()
         }
       };
       
@@ -719,6 +735,36 @@ const process_successful_payment = async (payment) => {
         admin_notes: `Error creating delivery order: ${delhiveryError.message}. Manual intervention required.`
       });
     }
+
+    // Update treatment plan progress if applicable
+    try {
+      await update_treatment_plan_progress(cart.items, user_id);
+
+       // get active treatment plans for user
+          const treatment_plans = await TreatmentPlan.find({ user_id, is_active: true });
+      
+          // update treatment plan progress
+          for (const treatment_plan of treatment_plans) {
+            const order_items = cart.items.filter(item => item.product_id === treatment_plan.product_id);
+            const total_quantity = order_items.reduce((acc, item) => acc + item.quantity, 0);
+            treatment_plan.purchased_count += total_quantity;
+            if (treatment_plan.purchased_count >= treatment_plan.total_count) {
+              treatment_plan.is_completed = true;
+              treatment_plan.purchased_count = treatment_plan.total_count;
+            }
+            await treatment_plan.save();
+          }
+      
+    } catch (error) {
+      console.error('Error updating treatment plan progress:', error);
+    }
+
+    // Clear user's cart
+    await Cart.findOneAndUpdate(
+      { user: payment.user },
+      { $set: { items: [], use_coins: false } }
+    );
+    
   } catch (error) {
     console.error('Post-payment processing error:', error);
     console.error('Error details:', {

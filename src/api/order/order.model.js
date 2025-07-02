@@ -203,6 +203,32 @@ const OrderSchema = new mongoose.Schema({
   cancelled_at: {
     type: Date
   },
+  shipping: {
+    provider: {
+      type: String,
+      enum: ['delhivery', 'other'],
+      default: 'delhivery'
+    },
+    waybill: {
+      type: String
+    },
+    status: {
+      type: String,
+      default: 'pending'
+    },
+    status_code: {
+      type: String
+    },
+    status_details: {
+      type: String
+    },
+    status_date: {
+      type: Date
+    },
+    tracking_url: {
+      type: String
+    }
+  },
   cancelled_reason: {
     type: String
   },
