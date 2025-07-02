@@ -314,7 +314,7 @@ exports.add_to_cart = async_handler(async (req, res) => {
     });
   }
 
-  const { product_id, quantity, treatment_plan_id } = req.body;
+  const { product_id, treatment_plan_id } = req.body;
 
   // Verify product exists and is active
   const product = await Product.findOne({ _id: product_id, is_active: true });
@@ -355,7 +355,7 @@ exports.add_to_cart = async_handler(async (req, res) => {
 
   if (existing_item_index > -1) {
     // Update quantity if product already in cart
-    cart.items[existing_item_index].quantity = quantity;
+    cart.items[existing_item_index].quantity += 1;
     if (treatment_plan_id) {
       cart.items[existing_item_index].treatment_plan_id = treatment_plan_id;
     }
@@ -363,7 +363,7 @@ exports.add_to_cart = async_handler(async (req, res) => {
     // Add new product to cart
     cart.items.push({
       product: product_id,
-      quantity: quantity,
+      quantity: 1,
       treatment_plan_id: treatment_plan_id || null
     });
   }
@@ -402,7 +402,7 @@ exports.update_cart_item = async_handler(async (req, res) => {
   }
 
   const { product_id } = req.params;
-  const { quantity, plan_id } = req.body;
+  const { quantity } = req.body;
 
   // Find user's cart
   const cart = await Cart.findOne({ user: req.user.id });

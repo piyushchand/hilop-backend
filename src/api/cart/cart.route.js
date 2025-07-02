@@ -33,11 +33,6 @@ router.route('/')
       .withMessage('Product ID is required')
       .isMongoId()
       .withMessage('Invalid product ID format'),
-    check('quantity')
-      .not().isEmpty()
-      .withMessage('Quantity is required')
-      .isInt({ min: 1 })
-      .withMessage('Quantity must be at least 1')
   ], add_to_cart)
   .delete(clear_cart);
 
