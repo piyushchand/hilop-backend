@@ -305,6 +305,8 @@ const { DELHIVERY_WAREHOUSE } = require('../../../config/delhiveryConfig');
  */
 const process_successful_payment = async (payment) => {
   try {
+    const cart = await Cart.findOne({ user: payment.user });
+
     // Validate payment object
     if (!payment || !payment.items || !payment.user) {
       console.error('Invalid payment object:', payment);
@@ -404,7 +406,7 @@ const process_successful_payment = async (payment) => {
       shipping_fee: shipping_fee,
       tax: tax,
       hilop_coins_used: payment.coins_used,
-      hilop_coins_discount: payment.coins_used, // Each coin is worth ₹1
+      hilop_coins_discount: payment.coin_discount_amount || 0,
       coupon_code: payment.coupon ? payment.coupon.code : null,
       coupon_discount: payment.coupon_discount || 0,
       total: total,

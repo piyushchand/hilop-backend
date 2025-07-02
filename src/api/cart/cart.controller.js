@@ -136,15 +136,12 @@ async function getActivePlansCached() {
 }
 
 exports.get_cart = async_handler(async (req, res) => {
-  console.time('get_cart_total');
 
   // Parallelize user and cart fetches, both with .lean()
-  console.time('db_fetch');
   const [user, cart] = await Promise.all([
     User.findById(req.user.id).select('hilop_coins').lean(),
     Cart.findOne({ user: req.user.id }).populate('selected_plan').lean()
   ]);
-  console.timeEnd('db_fetch');
 
   let cartDoc = cart;
   if (!cartDoc) {
@@ -153,11 +150,9 @@ exports.get_cart = async_handler(async (req, res) => {
 
   // Batch fetch all product IDs in one go
   const productIds = cartDoc.items.map(item => item.product);
-  console.time('products_fetch');
   const products = await Product.find({ _id: { $in: productIds } })
     .select('name images price category is_active duration_days')
     .lean();
-  console.timeEnd('products_fetch');
   const productMap = {};
   products.forEach(p => { productMap[p._id.toString()] = p; });
 
