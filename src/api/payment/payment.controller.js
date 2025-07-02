@@ -12,6 +12,7 @@ const Cart = require('../cart/cart.model');
 const ErrorResponse = require('../../../utils/errorResponse');
 const asyncHandler = require('../../../middleware/async');
 const crypto = require('crypto');
+const coin_service = require('../coin/coin_service');
 
 /**
  * @desc    Create a new Razorpay order
@@ -305,10 +306,17 @@ const { DELHIVERY_WAREHOUSE } = require('../../../config/delhiveryConfig');
  */
 const process_successful_payment = async (payment) => {
   try {
-    const cart = await Cart.findOne({ user: payment.user });
+    // Populate cart items with product details
+    const cart = await Cart.findOne({ user: payment.user })
+      .populate('items.product');
 
-    // Validate payment object
-    if (!payment || !payment.items || !payment.user) {
+    // Validate cart and payment objects
+    if (!cart || !cart.items || cart.items.length === 0) {
+      console.error('Invalid or empty cart for payment:', payment._id);
+      return;
+    }
+    
+    if (!payment || !payment.user) {
       console.error('Invalid payment object:', payment);
       return;
     }
@@ -330,40 +338,36 @@ const process_successful_payment = async (payment) => {
       return;
     }
     
-    // Get product details for all items in the payment
-    const product_ids = payment.items.map(item => item.product);
-    const products = await Product.find({ _id: { $in: product_ids } });
-    
-    // Create order items from payment items with product details
-    const order_items = payment.items.map(item => {
-      const product = products.find(p => p._id.toString() === item.product.toString());
-      const product_name = product && product.name && product.name.en ? product.name.en : 'Product';
+    // Create order items from cart items with product details
+    const order_items = cart.items.map(item => {
+      const product = item.product;
+      const product_name = product?.name?.en || 'Product';
+      const product_price = product?.price?.final_price || 0;
       
       // Get the primary product image (first image in the array)
-      let product_image = '';
-      if (product && product.images && product.images.length > 0) {
-        product_image = product.images[0];
-      }
+      const product_image = product?.images?.[0] || '';
       
       return {
-        product: item.product,
+        product: product._id,
         name: product_name,
-        image: product_image, // Add the product image
+        image: product_image,
         quantity: item.quantity,
-        price: item.price,
-        total: item.price * item.quantity
+        price: product_price,
+        total: product_price * item.quantity
       };
     });
     
-    // Calculate totals
-    // For proper accounting, we need to get the actual subtotal before discounts
-    // The payment.amount is already after all discounts
-    const subtotal = payment.items.reduce((total, item) => total + (item.price * item.quantity), 0);
+    // Calculate subtotal from cart items
+    const subtotal = cart.items.reduce((total, item) => {
+      const itemPrice = item.product?.price?.final_price || 0;
+      return total + (itemPrice * item.quantity);
+    }, 0);
+    
     const shipping_fee = 0; // Can be calculated based on business logic
     const tax = 0; // Can be calculated based on business logic
     
-    // Get coupon discount
-    const coupon_discount = payment.coupon_discount || 0;
+    // Get coupon discount from cart
+    const coupon_discount = cart.coupon?.discount_amount || 0;
     
     // Calculate total after all discounts
     const total = payment.amount;
@@ -395,6 +399,17 @@ const process_successful_payment = async (payment) => {
     const count = await Order.countDocuments() + 1;
     const order_number = `HIL-${year}${month}-${count.toString().padStart(5, '0')}`;
     
+    // Calculate coin discount using the coin service with cart data
+    const coin_discount_result = await coin_service.calculate_coin_discount(
+      payment.user,
+      subtotal,
+      cart.use_coins
+    );
+    
+    const coin_discount_amount = coin_discount_result.discount_amount || 0;
+    const coins_used = coin_discount_result.coins_used || 0;
+
+
     // Create the order with the generated order number
     const order = new Order({
       user: payment.user,
@@ -406,7 +421,7 @@ const process_successful_payment = async (payment) => {
       shipping_fee: shipping_fee,
       tax: tax,
       hilop_coins_used: payment.coins_used,
-      hilop_coins_discount: payment.coin_discount_amount || 0,
+      hilop_coins_discount: coin_discount_amount,
       coupon_code: payment.coupon ? payment.coupon.code : null,
       coupon_discount: payment.coupon_discount || 0,
       total: total,
