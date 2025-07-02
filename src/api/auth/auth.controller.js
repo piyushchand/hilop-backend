@@ -388,11 +388,14 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
       });
     }
     
+    const mobile_number = new Date().getTime();
+
     // Create a new user with Firebase information    
     const new_user = await User.create({
       name: firebase_user_info.name || 'User',
       email: firebase_user_info.email,
-      birthdate: new Date(), // Placeholder birthdate
+      mobile_number: mobile_number.toString().slice(-10),
+      birthdate: new Date(),
       firebase_uid: firebase_user_info.firebase_uid,
       auth_type: 'firebase',
       is_verified: firebase_user_info.email_verified,
