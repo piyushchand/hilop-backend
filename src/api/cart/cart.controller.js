@@ -34,8 +34,7 @@ const calculate_plan_discounts = async (cart_items) => {
           const quantity_needed = Math.ceil(plan.months / product_months);
           
           // Calculate subtotal for the required quantity (max 1 per month)
-          const item_price = item.item_total / item.quantity; // Get price per item
-          const item_subtotal = item_price * Math.min(quantity_needed, item.quantity);
+          const item_subtotal = item.price.final_price * quantity_needed;
           
           eligible_subtotal += item_subtotal;
           eligible_items.push({
@@ -43,7 +42,7 @@ const calculate_plan_discounts = async (cart_items) => {
             name: item.name,
             quantity_in_cart: item.quantity,
             quantity_needed: quantity_needed,
-            quantity_used: Math.min(quantity_needed, item.quantity),
+            quantity_used: quantity_needed,
             item_subtotal: item_subtotal
           });
         }
@@ -120,41 +119,55 @@ exports.get_purchased_products = async_handler(async (req, res) => {
  * @route   GET /api/v1/cart
  * @access  Private
  */
-exports.get_cart = async_handler(async (req, res) => {
-  // Get the current user with purchased products
-  const current_user = await User.findById(req.user.id).populate({
-    path: 'purchased_products',
-    select: 'name images price category is_active duration_days'
-  });
+// In-memory plan cache
+let cachedPlans = null;
+let cachedPlansTimestamp = 0;
+const PLAN_CACHE_DURATION_MS = 60 * 1000; // 60 seconds
 
-  // Find user's cart or create a new one if it doesn't exist
-  let cart = await Cart.findOne({ user: req.user.id })
-    .populate({
-      path: 'items.product',
-      select: 'name images price category is_active duration_days'
-    })
-    .populate('selected_plan');
-    
-  if (!cart) {
-    cart = new Cart({ user: req.user.id, items: [] });
+async function getActivePlansCached() {
+  const now = Date.now();
+  if (cachedPlans && (now - cachedPlansTimestamp < PLAN_CACHE_DURATION_MS)) {
+    return cachedPlans;
+  }
+  const plans = await Plan.find({ is_active: true }).sort('months').lean();
+  cachedPlans = plans;
+  cachedPlansTimestamp = now;
+  return plans;
+}
+
+exports.get_cart = async_handler(async (req, res) => {
+  console.time('get_cart_total');
+
+  // Parallelize user and cart fetches, both with .lean()
+  console.time('db_fetch');
+  const [user, cart] = await Promise.all([
+    User.findById(req.user.id).select('hilop_coins').lean(),
+    Cart.findOne({ user: req.user.id }).populate('selected_plan').lean()
+  ]);
+  console.timeEnd('db_fetch');
+
+  let cartDoc = cart;
+  if (!cartDoc) {
+    cartDoc = { user: req.user.id, items: [] };
   }
 
-  // Update available_coins from the user we already fetched
-  const available_coins = current_user?.hilop_coins || 0;
+  // Batch fetch all product IDs in one go
+  const productIds = cartDoc.items.map(item => item.product);
+  console.time('products_fetch');
+  const products = await Product.find({ _id: { $in: productIds } })
+    .select('name images price category is_active duration_days')
+    .lean();
+  console.timeEnd('products_fetch');
+  const productMap = {};
+  products.forEach(p => { productMap[p._id.toString()] = p; });
 
-  // Calculate subtotal for active products
-  const cart_items = cart.items
+  // Prepare cart items (in-memory, no more populate)
+  const cart_items = cartDoc.items
     .map(item => {
-      const product = item.product;
-      
-      // Skip inactive products
-      if (!product || !product.is_active) {
-        return null;
-      }
-      
+      const product = productMap[item.product?.toString()];
+      if (!product || !product.is_active) return null;
       const unit_price = product.price.final_price;
       const item_total = unit_price * item.quantity;
-      
       return {
         product_id: product._id,
         name: product.name,
@@ -162,14 +175,22 @@ exports.get_cart = async_handler(async (req, res) => {
         images: product.images,
         category: product.category,
         quantity: item.quantity,
-        item_total: item_total,
+        item_total,
         duration_days: product.duration_days
       };
     })
-    .filter(item => item !== null);
-  
-  // Calculate subtotal from all items
+    .filter(Boolean);
+
   const subtotal = cart_items.reduce((sum, item) => sum + item.item_total, 0);
+
+  // Fetch plans using cache
+  const plans = await getActivePlansCached();
+
+  // Calculate plan discounts
+  const plan_discounts = await calculate_plan_discounts(cart_items, plans);
+
+  // Update available_coins from the user we already fetched
+  const available_coins = user?.hilop_coins || 0;
   
   // Calculate plan discount if a plan is selected
   let plan_discount = 0;
@@ -256,8 +277,6 @@ exports.get_cart = async_handler(async (req, res) => {
   
   // Calculate final total with all discounts
   const total_price = Math.max(0, subtotal - final_coin_discount - final_coupon_discount - final_plan_discount);
-
-  let plan_discounts = await calculate_plan_discounts(cart_items);
 
   res.status(200).json({
     success: true,
@@ -347,6 +366,12 @@ exports.add_to_cart = async_handler(async (req, res) => {
       quantity: quantity,
       treatment_plan_id: treatment_plan_id || null
     });
+  }
+
+  // Remove selected_plan if present
+  if (cart.selected_plan) {
+    cart.selected_plan = null;
+    console.log('Plan removed due to product add/update');
   }
 
   // Save cart
