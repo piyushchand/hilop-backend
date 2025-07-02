@@ -314,7 +314,7 @@ exports.add_to_cart = async_handler(async (req, res) => {
     });
   }
 
-  const { product_id, treatment_plan_id } = req.body;
+  const { product_id } = req.body;
 
   // Verify product exists and is active
   const product = await Product.findOne({ _id: product_id, is_active: true });
@@ -356,15 +356,11 @@ exports.add_to_cart = async_handler(async (req, res) => {
   if (existing_item_index > -1) {
     // Update quantity if product already in cart
     cart.items[existing_item_index].quantity += 1;
-    if (treatment_plan_id) {
-      cart.items[existing_item_index].treatment_plan_id = treatment_plan_id;
-    }
   } else {
     // Add new product to cart
     cart.items.push({
       product: product_id,
       quantity: 1,
-      treatment_plan_id: treatment_plan_id || null
     });
   }
 

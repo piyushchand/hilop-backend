@@ -321,7 +321,6 @@ exports.complete_test = asyncHandler(async (req, res) => {
         cart.items.push({
           product: product._id,
           quantity: 1,
-          treatment_plan_id: treatment_plan._id  // Reference to the treatment plan
         });
       }
     }
