@@ -18,6 +18,7 @@ const { generateInvoice } = require('../../../utils/invoiceGenerator');
 const delhiveryService = require('../../../utils/delhiveryService');
 const { DELHIVERY_WAREHOUSE } = require('../../../config/delhiveryConfig');
 const Address = require('../address/address.model');
+const order_service = require('./order.service');
 
 /**
  * @desc    Create a new order
@@ -84,254 +85,49 @@ exports.create_order = async_handler(async (req, res) => {
       });
     }
 
-    // Calculate order totals
-    let subtotal = 0;
-    const order_items = [];
-
-    // Process each cart item
-    for (const item of cart.items) {
-      const product = item.product;
-      
-      // Check if product is active
-      if (!product.is_active) {
-        await session.abortTransaction();
-        session.endSession();
-        return res.status(400).json({
-          success: false,
-          message: `Product "${product.name.en}" is no longer available`
-        });
-      }
-
-      const item_price = product.price.final_price;
-      const item_total = item_price * item.quantity;
-      subtotal += item_total;
-
-      // Add to order items
-      order_items.push({
-        product: product._id,
-        name: product.name.en,
-        // Get the first image from the product images array or empty string if no images
-        image: product.images && product.images.length > 0 ? product.images[0] : '',
-        quantity: item.quantity,
-        price: item_price,
-        total: item_total
-      });
-    }
-
-    // Set default values
-    const shipping_fee = 0; // Can be calculated based on business logic
-    const tax = 0; // Can be calculated based on business logic
-    let total = subtotal + shipping_fee + tax;
-    
-    // Apply Hilop coins discount if enabled using the new coin range system
-    let coin_discount_result = await coin_service.calculate_coin_discount(
+    // Process the order using the unified order service
+    // Prepare parameters for order processing
+    const orderParams = {
       user_id,
-      total,
-      cart.use_coins
-    );
-    
-    const hilop_coins_used = coin_discount_result.coins_used;
-    const hilop_coins_discount = coin_discount_result.discount_amount;
-    const coin_discount_percentage = coin_discount_result.discount_percentage;
-    total -= hilop_coins_discount;
-
-    // Apply coupon discount if available
-    let coupon = null;
-    if (cart.coupon && cart.coupon.code) {
-      coupon = cart.coupon;
-      total -= coupon.discount_amount;
-    }
-
-    // Create payment object for COD
-    const payment = {
-      method: 'cod',
-      status: 'pending'
+      cart,
+      address,
+      payment_info: {
+        method: 'cod',
+        status: 'pending'
+      },
+      coins_used: cart.use_coins ? user.hilop_coins : 0,
+      coupon: cart.coupon,
+      coupon_discount: cart.coupon ? cart.coupon.discount_amount : 0,
+      notes,
+      session
     };
+
+    // Process the order using the unified service
+    const order = await order_service.process_order(orderParams);
     
     // Add purchased products to user's purchased_products array
-    const product_ids = order_items.map(item => item.product);
+    const product_ids = order.items.map(item => item.product);
     await User.findByIdAndUpdate(
       user_id,
       { $addToSet: { purchased_products: { $each: product_ids } } },
       { session }
     );
-
-    // Clear the cart after successful order creation
-    await Cart.findOneAndUpdate(
-      { user: user_id },
-      { $set: { items: [], coupon: null, use_coins: false, selected_plan: null } },
-      { session }
-    );
-
-    // Create order
-    const order = new Order({
-      user: user_id,
-      items: order_items,
-      shipping_address: {
-        name: address.name,
-        phone_number: address.phone_number,
-        address: address.address,
-        landmark: address.landmark || '',
-        city: address.city,
-        zipcode: address.zipcode,
-        state: address.state,
-        country: address.country
-      },
-      payment: {
-        method: 'cod',
-        status: 'pending'
-      },
-      subtotal,
-      shipping_fee,
-      tax,
-      hilop_coins_used,
-      hilop_coins_discount,
-      coin_discount_percentage,
-      coupon: coupon,
-      total,
-      notes
-    });
-
-    await order.save({ session });
     
-    // Create Delhivery shipping order
-    try {
-      console.log('Creating Delhivery shipping order...');
-      
-      // First check serviceability of the delivery pincode
-      const serviceability = await delhiveryService.check_serviceability(address.zipcode);
-      
-      if (!serviceability.success || !serviceability.delivery_codes[address.zipcode]?.is_serviceable) {
-        console.log(`Pincode ${address.zipcode} is not serviceable by Delhivery`);
-        // We'll continue with order creation but note that shipping might be an issue
-      } else {
-        // Format order data for Delhivery (COD only)
-        const delhiveryOrderData = {
-          order_id: order.order_number,
-          waybill: null, // Will be generated by Delhivery
-          payment_method: 'COD', // Always COD for this API
-          total_amount: total.toString(),
-          cod_amount: total.toString(), // Always collect full amount for COD
-          name: address.name,
-          address: address.address,
-          city: address.city,
-          state: address.state,
-          country: address.country,
-          pin: address.zipcode,
-          phone: address.phone_number,
-          products: order_items.map(item => ({
-            name: item.name,
-            quantity: item.quantity,
-            price: item.price
-          })),
-          // Calculate total weight based on actual product weights
-          shipment_weight: order_items.reduce((sum, item) => {
-            // Find the product to get its weight
-            const product = products.find(p => p._id.toString() === item.product.toString());
-            const product_weight = product && product.weight ? product.weight : 0.5; // Use product weight or default to 0.5kg
-            return sum + (item.quantity * product_weight);
-          }, 0).toString(),
-          // Calculate package dimensions based on the largest product dimensions
-          shipment_dimensions: {
-            length: products.reduce((max, product) => {
-              return Math.max(max, product.dimensions?.length || 10);
-            }, 10).toString(),
-            breadth: products.reduce((max, product) => {
-              return Math.max(max, product.dimensions?.width || 10);
-            }, 10).toString(),
-            height: products.reduce((max, product) => {
-              return Math.max(max, product.dimensions?.height || 10);
-            }, 10).toString()
-          },
-          // Warehouse/pickup details
-          pickup_name: DELHIVERY_WAREHOUSE.NAME,
-          pickup_address: DELHIVERY_WAREHOUSE.ADDRESS,
-          pickup_city: DELHIVERY_WAREHOUSE.CITY,
-          pickup_state: DELHIVERY_WAREHOUSE.STATE,
-          pickup_country: DELHIVERY_WAREHOUSE.COUNTRY,
-          pickup_pin: DELHIVERY_WAREHOUSE.PIN,
-          pickup_phone: DELHIVERY_WAREHOUSE.PHONE
-        };
-        
-        // Create shipping order with Delhivery
-        const delhiveryResponse = await delhiveryService.create_order(delhiveryOrderData);
-        
-        if (delhiveryResponse.success) {
-          const packageInfo = delhiveryResponse.packages[0];
-          
-          // Update order with shipping information
-          order.shipping = {
-            provider: 'delhivery',
-            waybill: packageInfo.waybill,
-            status: packageInfo.status,
-            status_code: packageInfo.status_code,
-            status_details: packageInfo.status,
-            status_date: new Date(),
-            tracking_url: `https://track.delhivery.com/p/${packageInfo.waybill}`
-          };
-          
-          // Set tracking number and estimated delivery date
-          order.tracking_number = packageInfo.waybill;
-          if (packageInfo.expected_delivery_date) {
-            order.estimated_delivery_date = new Date(packageInfo.expected_delivery_date);
-          }
-          
-          // Update order status to processing since shipping is created
-          order.status = 'processing';
-          
-          await order.save({ session });
-          console.log(`Delhivery shipping created successfully with waybill: ${packageInfo.waybill}`);
-        } else {
-          console.error('Failed to create Delhivery shipping order:', delhiveryResponse);
-          // Continue with order creation even if shipping creation fails
-        }
-      }
-    } catch (shippingError) {
-      console.error('Error creating shipping order with Delhivery:', shippingError);
-      // Don't fail the order if shipping creation fails, just log the error
-    }
-
-    // Deduct Hilop coins if used
-    if (hilop_coins_used > 0) {
-      user.hilop_coins -= hilop_coins_used;
-      await user.save({ session });
-    }
-
     // Clear the user's cart
-    cart.items = [];
-    cart.use_coins = false;
-    cart.coupon = undefined;
-    await cart.save({ session });
+    await order_service.clear_user_cart(user_id, session);
+    // Shipping order creation is now handled by the order service
+    // No need to deduct coins or clear cart as these are handled by the order service
 
     // All database operations within the transaction are complete
     // Now we'll commit the transaction
     await session.commitTransaction();
     session.endSession();
-    
-    // These operations are performed after the transaction is committed
-    // If they fail, the order will still be created successfully
-    try {
-      // Create medication reminders for eligible products in the order
-      const reminders = await reminder_service.create_reminders_from_order(order, user_id);
-      console.log(`Created ${reminders.length} medication reminders for order ${order.order_number}`);
-      
-      // Send notification email/SMS
-      await reminder_service.send_order_confirmation(req.user.id, order._id);
-      
-      // Initialize dosage tracking for eligible products
-      await initialize_dosage_tracking_for_order(order, user_id);
-      
-      // Initialize weight loss tracking for eligible products
-      await initialize_weight_loss_tracking_for_order(order, user_id);
-  
-      // Update treatment plan progress if applicable
-      await update_treatment_plan_progress(cart.items, user_id, order._id);
-    } catch (postTransactionError) {
-      // These operations are not part of the transaction
-      // If they fail, we just log the error but the order is still created
-      console.error('Error in post-transaction operations:', postTransactionError);
-      // We don't need to abort the transaction as it's already committed
-    }
+
+    // Post-transaction operations are now handled by the order service
+    // This includes:
+    // - Creating medication reminders
+    // - Updating treatment plan progress
+    // - Creating prescriptions
 
     res.status(201).json({
       success: true,
@@ -362,222 +158,6 @@ exports.create_order = async_handler(async (req, res) => {
 });
 
 /**
- * Helper function to initialize dosage tracking for eligible products in an order
- * @param {Object} order - The order object
- * @param {String} user_id - The user ID
- */
-/**
- * Helper function to update treatment plan progress when an order is placed
- * @param {Array} cart_items - Cart items from the order
- * @param {String} user_id - The user ID
- */
-const update_treatment_plan_progress = async (cart_items, user_id) => {
-  try {
-
-    // get active treatment plans for user
-    const treatment_plans = await TreatmentPlan.find({ user_id, is_active: true });
-
-    // update treatment plan progress
-    for (const treatment_plan of treatment_plans) {
-      const order_items = cart_items.filter(item => item.product_id === treatment_plan.product_id);
-      const total_quantity = order_items.reduce((acc, item) => acc + item.quantity, 0);
-      treatment_plan.purchased_count += total_quantity;
-      if (treatment_plan.purchased_count >= treatment_plan.total_count) {
-        treatment_plan.is_completed = true;
-        treatment_plan.purchased_count = treatment_plan.total_count;
-      }
-      await treatment_plan.save();
-    }
-
-  } catch (error) {
-    // Log error but don't fail the order creation process
-    console.error('Error updating treatment plans:', error);
-  }
-};
-
-/**
- * Helper function to initialize dosage tracking for eligible products in an order
- * @param {Object} order - The order object
- * @param {String} user_id - The user ID
- */
-const initialize_dosage_tracking_for_order = async (order, user_id) => {
-  try {
-    // Get product details for all items in the order
-    const product_ids = order.items.map(item => item.product);
-    const products = await Product.find({ _id: { $in: product_ids } });
-    
-    // Find products with dosage reminders enabled
-    const dosage_products = products.filter(product => product.enable_dosage_reminders);
-    
-    if (dosage_products.length === 0) {
-      console.log(`No products with dosage reminders in order ${order.order_number}`);
-      return;
-    }
-    
-    console.log(`Found ${dosage_products.length} products with dosage reminders in order ${order.order_number}`);
-    
-    // Create dosage tracking for each eligible product
-    for (const product of dosage_products) {
-      // Create initial check-ins for today and tomorrow
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      
-      const check_ins = [];
-      
-      // Add check-ins for today and tomorrow based on product settings
-      [today, tomorrow].forEach(date => {
-        if (product.take_in_morning) {
-          check_ins.push({
-            date: new Date(date),
-            time_of_day: 'morning',
-            product: product._id, // Add product ID to fix validation error
-            checked_in: false
-          });
-        }
-        
-        if (product.take_in_afternoon) {
-          check_ins.push({
-            date: new Date(date),
-            time_of_day: 'afternoon',
-            product: product._id, // Add product ID to fix validation error
-            checked_in: false
-          });
-        }
-        
-        if (product.take_in_night) {
-          check_ins.push({
-            date: new Date(date),
-            time_of_day: 'night',
-            product: product._id, // Add product ID to fix validation error
-            checked_in: false
-          });
-        }
-      });
-      
-      // Find or create user's dosage tracking object
-      let dosage_tracking = await DosageCheckin.findOne({ user: user_id });
-      
-      if (dosage_tracking) {
-        // Check if this product-order combination already exists
-        const existing_product = dosage_tracking.products.find(
-          p => p.product.toString() === product._id.toString() && p.order.toString() === order._id.toString()
-        );
-        
-        if (!existing_product) {
-          // Add new product to existing tracking
-          dosage_tracking.products.push({
-            product: product._id,
-            order: order._id,
-            start_date: today,
-            is_active: true
-          });
-          
-          // Add check-ins for this product
-          dosage_tracking.check_ins = [...dosage_tracking.check_ins, ...check_ins];
-        } else {
-          console.log(`Dosage tracking already exists for product ${product.name.en} in order ${order.order_number}`);
-          return; // Skip if already tracking this product-order
-        }
-      } else {
-        // Create new dosage tracking object for user
-        dosage_tracking = new DosageCheckin({
-          user: user_id,
-          products: [{
-            product: product._id,
-            order: order._id,
-            start_date: today,
-            is_active: true
-          }],
-          check_ins: check_ins,
-          is_active: true
-        });
-        
-        await dosage_tracking.save();
-        console.log(`Created dosage tracking for product ${product.name.en} in order ${order.order_number}`);
-      }
-    }
-  } catch (error) {
-    // Log error but don't fail the order creation process
-    console.error('Error creating dosage tracking:', error);
-  }
-};
-
-/**
- * Helper function to initialize weight loss tracking for eligible products in an order
- * @param {Object} order - The order object
- * @param {String} user_id - The user ID
- */
-const initialize_weight_loss_tracking_for_order = async (order, user_id) => {
-  try {
-    console.log(`Initializing weight loss tracking for order ${order.order_number}, user ${user_id}`);
-    
-    // Get product details for all items in the order
-    const product_ids = order.items.map(item => item.product);
-    console.log(`Products in order: ${JSON.stringify(product_ids)}`);
-    
-    const products = await Product.find({ _id: { $in: product_ids } });
-    console.log(`Found ${products.length} products in database`);
-    
-    // Debug output of all products
-    products.forEach(product => {
-      console.log(`Product ${product._id}: supports_progress_tracking = ${product.supports_progress_tracking}, name = ${product.name?.en || 'unnamed'}`);
-    });
-    
-    // Find products that support progress tracking (weight loss)
-    const weight_loss_products = products.filter(product => product.supports_progress_tracking === true);
-    
-    if (weight_loss_products.length === 0) {
-      console.log(`No products with weight loss tracking in order ${order.order_number}`);
-      // Force creation of weight loss tracking for testing - REMOVE IN PRODUCTION
-      console.log(`FORCING CREATION of weight loss tracking for testing purposes`);
-      // Create new weight loss tracking for the user regardless of products
-      let weight_loss_tracking = await WeightLossTracking.findOne({ user: user_id });
-      
-      if (!weight_loss_tracking) {
-        weight_loss_tracking = new WeightLossTracking({
-          user: user_id,
-          entries: [],
-          active: true
-        });
-        
-        await weight_loss_tracking.save();
-        console.log(`FORCED creation of weight loss tracking for user ${user_id}`);
-      }
-      return;
-    }
-    
-    console.log(`Found ${weight_loss_products.length} products with weight loss tracking in order ${order.order_number}`);
-    weight_loss_products.forEach(p => console.log(`- ${p.name?.en || 'unnamed'} (${p._id})`));
-    
-    // Check if user already has weight loss tracking enabled
-    let weight_loss_tracking = await WeightLossTracking.findOne({ user: user_id });
-    
-    if (!weight_loss_tracking) {
-      // Create new weight loss tracking for the user
-      weight_loss_tracking = new WeightLossTracking({
-        user: user_id,
-        entries: [], // Initially empty, will be populated when user uploads images
-        active: true
-      });
-      
-      await weight_loss_tracking.save();
-      console.log(`Created weight loss tracking for user ${user_id} based on order ${order.order_number}`);
-    } else if (!weight_loss_tracking.active) {
-      // If tracking exists but is inactive, reactivate it
-      weight_loss_tracking.active = true;
-      await weight_loss_tracking.save();
-      console.log(`Reactivated weight loss tracking for user ${user_id} based on order ${order.order_number}`);
-    } else {
-      console.log(`Weight loss tracking already active for user ${user_id}`);
-    }
-  } catch (error) {
-    // Log error but don't fail the order creation process
-    console.error('Error creating weight loss tracking:', error);
-  }
-};
 
 /**
  * @desc    Get all orders for a user
