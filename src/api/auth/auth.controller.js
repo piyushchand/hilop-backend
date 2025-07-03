@@ -273,7 +273,8 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
         mobile_number: user.mobile_number,
         is_verified: user.is_verified,
         is_admin: user.is_admin,
-        hilop_coins: user.hilop_coins
+        hilop_coins: user.hilop_coins,
+        purchased_products: user.purchased_products
       }
     }
   });
@@ -327,7 +328,8 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
             is_verified: user.is_verified,
             is_admin: user.is_admin,
             auth_type: user.auth_type,
-            hilop_coins: user.hilop_coins
+            hilop_coins: user.hilop_coins,
+            purchased_products: user.purchased_products
           }
         }
       });
@@ -374,7 +376,8 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
             is_verified: user.is_verified,
             is_admin: user.is_admin,
             auth_type: user.auth_type,
-            hilop_coins: user.hilop_coins
+            hilop_coins: user.hilop_coins,
+            purchased_products: user.purchased_products
           }
         }
       });
