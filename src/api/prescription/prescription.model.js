@@ -12,8 +12,8 @@ const PrescriptionItemSchema = new mongoose.Schema({
     required: [true, 'Product ID is required']
   },
   name: {
-    type: String,
-    required: [true, 'Product name is required']
+    en: { type: String, required: [true, 'Product name in English is required'] },
+    hi: { type: String }
   },
   dosage_instruction: {
     en: { type: String },

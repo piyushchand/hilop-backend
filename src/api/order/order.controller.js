@@ -113,21 +113,14 @@ exports.create_order = async_handler(async (req, res) => {
       { session }
     );
     
-    // Clear the user's cart
     await order_service.clear_user_cart(user_id, session);
-    // Shipping order creation is now handled by the order service
-    // No need to deduct coins or clear cart as these are handled by the order service
 
-    // All database operations within the transaction are complete
-    // Now we'll commit the transaction
     await session.commitTransaction();
     session.endSession();
 
-    // Post-transaction operations are now handled by the order service
-    // This includes:
-    // - Creating medication reminders
-    // - Updating treatment plan progress
-    // - Creating prescriptions
+    // Process post-order tasks
+    await order_service.process_post_order_tasks(order, user_id);
+    
 
     res.status(201).json({
       success: true,

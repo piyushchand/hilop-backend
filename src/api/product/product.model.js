@@ -119,7 +119,7 @@ const ProductSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
-  supports_progress_tracking: {
+  supports_weight_loss_tracking: {
     type: Boolean,
     default: false
   },

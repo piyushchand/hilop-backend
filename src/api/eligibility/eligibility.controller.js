@@ -27,7 +27,7 @@ const check_eligibility = async_handler(async (req, res) => {
     'payment.status': 'completed'
   }).populate({
     path: 'items.product',
-    select: 'supports_progress_tracking enable_diet_reminders name duration_days'
+    select: 'supports_weight_loss_tracking enable_diet_reminders name duration_days'
   });
   
   // Check if any of the delivered orders contain weight loss or diet tracking products
@@ -50,7 +50,7 @@ const check_eligibility = async_handler(async (req, res) => {
       if (!item.product) continue;
       
       // Check if this product supports progress tracking
-      if (item.product.supports_progress_tracking) {
+      if (item.product.supports_weight_loss_tracking) {
         weight_loss_eligible = true;
       }
       
@@ -121,7 +121,6 @@ const check_eligibility = async_handler(async (req, res) => {
   // Check for active treatment plans (not completed)
   const active_treatment_plan = await TreatmentPlan.findOne({
     user_id: user_id,
-    is_completed: false
   });
 
   const has_active_plan = !!active_treatment_plan;

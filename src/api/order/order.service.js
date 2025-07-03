@@ -303,13 +303,8 @@ async function update_treatment_plan_progress(items, user_id) {
     // Get active treatment plans for user
     const treatment_plans = await TreatmentPlan.find({ 
       user_id, 
-      is_active: true 
+      is_completed: false 
     });
-    
-    // Create a map of product IDs that already have treatment plans
-    const products_with_plans = new Set(
-      treatment_plans.map(plan => plan.product_id.toString())
-    );
     
     // Update treatment plan progress for EXISTING plans only
     for (const treatment_plan of treatment_plans) {
@@ -367,12 +362,22 @@ async function create_prescriptions_for_order(order, user_id) {
       const prescription = new Prescription({
         user: user_id,
         order: order._id,
-        products: products.map(product => ({
+        order_number: order.order_number,
+        order_date: order.createdAt || new Date(),
+        items: products.map(product => ({
           product: product._id,
-          name: product.name.en
-        })),
-        status: 'pending',
-        notes: 'Prescription required for order'
+          name: {
+            en: product.name?.en || product.name || '',
+            hi: product.name?.hi || ''
+          },
+          dosage_instruction: product.how_to_use,
+          take_in_morning: product.take_in_morning,
+          morning_time: product.default_morning_time,
+          take_in_afternoon: product.take_in_afternoon,
+          afternoon_time: product.default_afternoon_time,
+          take_in_night: product.take_in_night,
+          night_time: product.default_night_time,
+        }))
       });
       
       await prescription.save();
@@ -443,10 +448,10 @@ async function initialize_weight_loss_tracking_for_order(order, user_id) {
     // Get product IDs from order items
     const product_ids = order.items.map(item => item.product);
     
-    // Get products that are part of weight loss programs
+    // Get products that support weight loss tracking
     const products = await Product.find({
       _id: { $in: product_ids },
-      weight_loss_program: true
+      supports_weight_loss_tracking: true
     });
     
     if (products.length > 0) {
@@ -457,28 +462,15 @@ async function initialize_weight_loss_tracking_for_order(order, user_id) {
       });
       
       if (!existing_tracking) {
-        // Get user details for initial weight
-        const user = await User.findById(user_id);
-        const initial_weight = user.health_profile?.weight || 0;
+        // Create a new weight loss tracking record with only required fields
+        const weight_tracking = new WeightLossTracking({
+          user: user_id,
+          entries: [], // Empty array initially
+          active: true
+        });
         
-        if (initial_weight > 0) {
-          // Create a new weight loss tracking record
-          const weight_tracking = new WeightLossTracking({
-            user: user_id,
-            order: order._id,
-            initial_weight: initial_weight,
-            current_weight: initial_weight,
-            target_weight: user.health_profile?.target_weight || (initial_weight * 0.9), // Default target: 10% weight loss
-            start_date: new Date(),
-            status: 'active',
-            weekly_check_ins: []
-          });
-          
-          await weight_tracking.save();
-          console.log(`Weight loss tracking initialized for user ${user_id} from order ${order.order_number}`);
-        } else {
-          console.log(`User ${user_id} has no initial weight recorded, skipping weight loss tracking`);
-        }
+        await weight_tracking.save();
+        console.log(`Weight loss tracking initialized for user ${user_id} from order ${order.order_number}`);
       } else {
         console.log(`User ${user_id} already has an active weight loss tracking program`);
       }

@@ -347,9 +347,12 @@ const process_successful_payment = async (payment) => {
     };
 
 
-    // Process the order using the unified order service
     const order = await order_service.process_order(orderParams);
-    console.log(`Order created successfully: ${order.order_number}`);
+    
+    await order_service.process_post_order_tasks(order, payment.user);
+    
+    await order_service.clear_user_cart(payment.user);
+    
     return order;
   } catch (error) {
     console.error('Order processing error:', error);
