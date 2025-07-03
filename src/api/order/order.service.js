@@ -306,7 +306,12 @@ async function update_treatment_plan_progress(items, user_id) {
       is_active: true 
     });
     
-    // Update treatment plan progress
+    // Create a map of product IDs that already have treatment plans
+    const products_with_plans = new Set(
+      treatment_plans.map(plan => plan.product_id.toString())
+    );
+    
+    // Update treatment plan progress for EXISTING plans only
     for (const treatment_plan of treatment_plans) {
       // Find items in the order that match the treatment plan product
       const matching_items = items.filter(item => 
@@ -329,8 +334,12 @@ async function update_treatment_plan_progress(items, user_id) {
         }
         
         await treatment_plan.save();
+        console.log(`Updated treatment plan for product ${treatment_plan.product_id} with ${total_quantity} new units`);
       }
     }
+    
+    // Important: We do NOT create new treatment plans for products that don't have one
+    // Treatment plans should only be created through the test result flow
   } catch (error) {
     console.error('Error updating treatment plan progress:', error);
   }
