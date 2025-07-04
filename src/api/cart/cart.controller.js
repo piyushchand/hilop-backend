@@ -186,11 +186,12 @@ exports.get_cart = async_handler(async (req, res) => {
   const available_coins = user?.hilop_coins || 0;
   
   // Calculate plan discount if a plan is selected
-  let plan_discount = 0;
-  const selected_plan = cart?.selected_plan;
-  
-  if (selected_plan && selected_plan.discount > 0) {
-    // Calculate subtotal of only products that are eligible for plan discount (duration_days > 0)
+  if(cart.selected_plan){
+    let plan_discount = 0;
+    const selected_plan = cart.selected_plan;
+    
+    if (selected_plan && selected_plan.discount > 0) {
+      // Calculate subtotal of only products that are eligible for plan discount (duration_days > 0)
     const eligible_subtotal = cart_items.reduce((sum, item) => {
       return item.duration_days > 0 ? sum + item.item_total : sum;
     }, 0);
@@ -205,17 +206,20 @@ exports.get_cart = async_handler(async (req, res) => {
       plan_discount = Math.round(plan_discount * 100) / 100;
     }
   }
+}
 
   // Calculate discount from coins if enabled using the coin service
-  let coin_discount_result = await coin_service.calculate_coin_discount(
-    req.user.id,
-    subtotal,
-    cart.use_coins
-  );
+  if(cart.use_coins){
+    let coin_discount_result = await coin_service.calculate_coin_discount(
+      req.user.id,
+      subtotal,
+      cart.use_coins
+    );
   
-  const coins_used = coin_discount_result.coins_used;
-  const coin_discount = coin_discount_result.discount_amount;
-  const discount_percentage = coin_discount_result.discount_percentage;
+    const coins_used = coin_discount_result.coins_used;
+    const coin_discount = coin_discount_result.discount_amount;
+    const discount_percentage = coin_discount_result.discount_percentage;
+  }
 
   // Get coupon discount if a coupon is applied
   let coupon_discount = 0;
