@@ -186,7 +186,7 @@ exports.get_cart = async_handler(async (req, res) => {
   const available_coins = user?.hilop_coins || 0;
   
   // Calculate plan discount if a plan is selected
-  if(cart.selected_plan){
+  if(cart?.selected_plan){
     let plan_discount = 0;
     const selected_plan = cart.selected_plan;
     
@@ -209,7 +209,7 @@ exports.get_cart = async_handler(async (req, res) => {
 }
 
   // Calculate discount from coins if enabled using the coin service
-  if(cart.use_coins){
+  if(cart?.use_coins){
     let coin_discount_result = await coin_service.calculate_coin_discount(
       req.user.id,
       subtotal,
