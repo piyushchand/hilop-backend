@@ -285,10 +285,12 @@ exports.process_post_order_tasks = async (order, user_id) => {
     // Initialize weight loss tracking if applicable
     await initialize_weight_loss_tracking_for_order(order, user_id);
     
+    // Update user's purchased products list
+    await update_user_purchased_products(order, user_id);
+    
     console.log(`Post-order tasks completed for order ${order.order_number}`);
   } catch (error) {
     console.error('Error processing post-order tasks:', error);
-    // Don't fail if post-order tasks fail, just log the error
   }
 };
 
@@ -525,6 +527,52 @@ async function initialize_weight_loss_tracking_for_order(order, user_id) {
     }
   } catch (error) {
     console.error('Error initializing weight loss tracking for order:', error);
+  }
+}
+
+/**
+ * Update user's purchased products list based on order items
+ * 
+ * @param {Object} order - Order object
+ * @param {String} user_id - User ID
+ */
+async function update_user_purchased_products(order, user_id) {
+  try {
+    // Get the user
+    const user = await User.findById(user_id);
+    
+    if (!user) {
+      console.error(`User ${user_id} not found for updating purchased products`);
+      return;
+    }
+    
+    // Get product IDs from order items
+    const product_ids = order.items.map(item => item.product);
+    
+    // Track which products were newly added
+    const newly_added = [];
+    
+    // Add each product to purchased_products if not already there
+    for (const product_id of product_ids) {
+      // Check if product is already in user's purchased products
+      const already_purchased = user.purchased_products.some(
+        p => p.toString() === product_id.toString()
+      );
+      
+      // Only add to purchased products if not already there
+      if (!already_purchased) {
+        user.purchased_products.push(product_id);
+        newly_added.push(product_id);
+      }
+    }
+    
+    // Save user if any products were added
+    if (newly_added.length > 0) {
+      await user.save();
+      console.log(`Added ${newly_added.length} products to user ${user_id}'s purchased products list`);
+    }
+  } catch (error) {
+    console.error('Error updating user purchased products:', error);
   }
 }
 

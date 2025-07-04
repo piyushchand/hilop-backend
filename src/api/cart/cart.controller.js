@@ -331,18 +331,6 @@ exports.add_to_cart = async_handler(async (req, res) => {
     cart = new Cart({ user: req.user.id, items: [] });
   }
 
-  // Get user with purchased products
-  const user = await User.findById(req.user.id);
-  
-  // Check if product is already in user's purchased products
-  const already_purchased = user.purchased_products.some(p => p.toString() === product_id);
-  
-  // Only add to purchased products if not already there
-  if (!already_purchased) {
-    user.purchased_products.push(product_id);
-    await user.save();
-  }
-
   // Check if product already exists in cart - use a more robust check
   const existing_item_index = cart.items.findIndex(item => {
     // Handle both string IDs and ObjectId references
