@@ -189,7 +189,7 @@ exports.get_cart = async_handler(async (req, res) => {
   
   // Calculate plan discount if a plan is selected
   let plan_discount = 0;
-  const selected_plan = cart.selected_plan;
+  const selected_plan = cart?.selected_plan;
   
   if (selected_plan && selected_plan.discount > 0) {
     // Calculate subtotal of only products that are eligible for plan discount (duration_days > 0)
