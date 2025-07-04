@@ -158,14 +158,11 @@ exports.initialize_dosage_tracking = async_handler(async (req, res) => {
  * @access  Private
  */
 exports.get_dosage_tracking = async_handler(async (req, res) => {
-  // Get target date from query param or use current date
   const target_date_str = req.query.date;
   
-  // Set target date to midnight
   let target_date;
   
   if (target_date_str) {
-    // Parse DD-MM-YYYY format
     const [day, month, year] = target_date_str.split('-').map(Number);
     target_date = new Date(year, month - 1, day); // Month is 0-indexed in JavaScript Date
   } else {
@@ -227,12 +224,56 @@ exports.get_dosage_tracking = async_handler(async (req, res) => {
       // Skip products with no check-ins for this date
       if (date_check_ins.length === 0) return null;
       
-      // Format dosage times with check-in status
-      const dosages = date_check_ins.map(check_in => ({
-        time_of_day: check_in.time_of_day,
-        checked_in: check_in.checked_in,
-        checked_in_at: check_in.checked_in_at
-      }));
+      // Create a map of existing check-ins by time of day
+      const check_in_map = {};
+      date_check_ins.forEach(check_in => {
+        check_in_map[check_in.time_of_day] = check_in;
+      });
+      
+      // Always include all three time periods
+      const times_of_day = ['morning', 'afternoon', 'night'];
+      const now = new Date();
+      
+      // Get dates for comparison
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      // Calculate date 2 days ago
+      const two_days_ago = new Date(today);
+      two_days_ago.setDate(today.getDate() - 2);
+      
+      // Check if target date is today or in the past 2 days, but not in the future
+      const is_eligible_date = target_date <= today && target_date >= two_days_ago;
+      
+      // Format dosage times with check-in status for all time periods
+      const dosages = times_of_day.map(time_of_day => {
+        const check_in = check_in_map[time_of_day];
+        
+        // Check if product is configured for this time of day
+        const time_enabled = 
+          time_of_day === 'morning' ? product.take_in_morning : 
+          time_of_day === 'afternoon' ? product.take_in_afternoon : 
+          time_of_day === 'night' ? product.take_in_night : 
+          false;
+        
+        if (check_in) {
+          const can_check_in = !check_in.checked_in && is_eligible_date && time_enabled;
+          
+          return {
+            time_of_day: time_of_day,
+            checked_in: check_in.checked_in,
+            checked_in_at: check_in.checked_in_at,
+            can_check_in: can_check_in
+          };
+        } else {
+          return {
+            time_of_day: time_of_day,
+            checked_in: false,
+            checked_in_at: null,
+            can_check_in: is_eligible_date && time_enabled
+          };
+        }
+      });
       
       // Sort dosages by time of day (morning, afternoon, night)
       const time_order = { 'morning': 1, 'afternoon': 2, 'night': 3 };
