@@ -209,6 +209,9 @@ exports.get_cart = async_handler(async (req, res) => {
 }
 
   // Calculate discount from coins if enabled using the coin service
+  let coin_discount = 0;
+  let coins_used = 0;
+  let discount_percentage = 0;
   if(cart?.use_coins){
     let coin_discount_result = await coin_service.calculate_coin_discount(
       req.user.id,
@@ -216,9 +219,9 @@ exports.get_cart = async_handler(async (req, res) => {
       cart.use_coins
     );
   
-    const coins_used = coin_discount_result.coins_used;
-    const coin_discount = coin_discount_result.discount_amount;
-    const discount_percentage = coin_discount_result.discount_percentage;
+    coins_used = coin_discount_result.coins_used;
+    coin_discount = coin_discount_result.discount_amount;
+    discount_percentage = coin_discount_result.discount_percentage;
   }
 
   // Get coupon discount if a coupon is applied
