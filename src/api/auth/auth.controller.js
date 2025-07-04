@@ -391,48 +391,43 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
       });
     }
     
-    const mobile_number = new Date().getTime();
+    // const mobile_number = new Date().getTime();
 
-    // Create a new user with Firebase information    
-    const new_user = await User.create({
-      name: firebase_user_info.name || 'User',
-      email: firebase_user_info.email,
-      mobile_number: mobile_number.toString().slice(-10),
-      birthdate: new Date(),
-      firebase_uid: firebase_user_info.firebase_uid,
-      auth_type: 'firebase',
-      is_verified: firebase_user_info.email_verified,
-      profile_image: firebase_user_info.profile_image || null
-    });
+    // // Create a new user with Firebase information    
+    // const new_user = await User.create({
+    //   name: firebase_user_info.name || 'User',
+    //   email: firebase_user_info.email,
+    //   mobile_number: mobile_number.toString().slice(-10),
+    //   birthdate: new Date(),
+    //   firebase_uid: firebase_user_info.firebase_uid,
+    //   auth_type: 'firebase',
+    //   is_verified: firebase_user_info.email_verified,
+    //   profile_image: firebase_user_info.profile_image || null
+    // });
     
     // Update FCM token if provided
-    if (fcm_token) {
-      new_user.fcm_token = fcm_token;
-      await new_user.save();
-    }
+    // if (fcm_token) {
+    //   new_user.fcm_token = fcm_token;
+    //   await new_user.save();
+    // }
     
     // Generate token
-    const token = new_user.getSignedJwtToken();
+    // const token = new_user.getSignedJwtToken();
     
     // Return response with token and flag indicating profile completion needed
     res.status(201).json({
       success: true,
-      message: 'Firebase authentication successful. Account created.',
-      token,
-      profile_incomplete: true,
-      data: {
+      message: 'Firebase authentication successful. Account creation needed.',
+      registration_needed: true,
         user: {
-          id: new_user._id,
-          name: new_user.name,
-          email: new_user.email,
-          mobile_number: new_user.mobile_number,
-          profile_image: new_user.profile_image,
-          is_verified: new_user.is_verified,
-          is_admin: new_user.is_admin,
-          auth_type: new_user.auth_type,
-          hilop_coins: new_user.hilop_coins
+          id: firebase_user_info.firebase_uid,
+          name: firebase_user_info.name || 'User',
+          email: firebase_user_info.email,
+          mobile_number: firebase_user_info.mobile_number,
+          is_verified: firebase_user_info.email_verified,
+          auth_type: 'firebase',
+          profile_image: firebase_user_info.profile_image || null
         }
-      }
     });
   } catch (error) {
     return res.status(401).json({

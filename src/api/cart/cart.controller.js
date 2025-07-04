@@ -78,8 +78,6 @@ const calculate_plan_discounts = async (cart_items) => {
   }
 };
 
-const { get_company_data } = require('../../../utils/companyService');
-
 /**
  * @desc    Get user's purchased products
  * @route   GET /api/v1/cart/purchased-products
