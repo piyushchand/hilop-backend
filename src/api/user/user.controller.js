@@ -43,7 +43,8 @@ exports.get_profile = async_handler(async (req, res) => {
       profile_image: user_data.profile_image,
       is_verified: user_data.is_verified,
       hilop_coins: user_data.hilop_coins,
-      purchased_products: user_data.purchased_products
+      purchased_products: user_data.purchased_products,
+      auth_type: user_data.auth_type
     }
   });
 });
