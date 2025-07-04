@@ -19,7 +19,7 @@ exports.register = asyncHandler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate } = req.body;
+  const { name, email, mobile_number, birthdate, auth_type } = req.body;
 
   // Format mobile number - remove '+' if present
   const formatted_mobile_number = mobile_number.startsWith('+') 
@@ -49,7 +49,8 @@ exports.register = asyncHandler(async (req, res) => {
     name,
     email,
     mobile_number: formatted_mobile_number,
-    birthdate
+    birthdate,
+    auth_type
   });
 
   // Send OTP using Twilio Verify
