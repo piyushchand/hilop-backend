@@ -415,7 +415,7 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
     // const token = new_user.getSignedJwtToken();
     
     // Return response with token and flag indicating profile completion needed
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Firebase authentication successful. Account creation needed.',
       registration_needed: true,
