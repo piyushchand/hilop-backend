@@ -402,11 +402,31 @@ async function initialize_dosage_tracking_for_order(order, user_id) {
     // Get products that require dosage tracking
     const products = await Product.find({
       _id: { $in: product_ids },
-      dosage_tracking: true
+      enable_dosage_reminders: true
     });
     
     if (products.length > 0) {
-      // Create dosage tracking records for each product
+      // Find or create a dosage tracking document for this user
+      let dosage_tracking = await DosageCheckin.findOne({ user: user_id });
+      
+      if (!dosage_tracking) {
+        // Create a new dosage tracking document for this user
+        dosage_tracking = new DosageCheckin({
+          user: user_id,
+          products: [],
+          check_ins: [],
+          is_active: true
+        });
+      }
+      
+      // Create today and tomorrow dates for check-ins
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      
+      // Process each product that requires dosage tracking
       for (const product of products) {
         // Find the order item for this product
         const order_item = order.items.find(item => 
@@ -414,23 +434,51 @@ async function initialize_dosage_tracking_for_order(order, user_id) {
         );
         
         if (order_item) {
-          // Create a dosage tracking record
-          const dosage_tracking = new DosageCheckin({
-            user: user_id,
-            order: order._id,
-            product: product._id,
-            product_name: product.name.en,
-            dosage_schedule: product.dosage_schedule || 'daily',
-            total_doses: product.total_doses || (order_item.quantity * 30), // Default to 30 doses per unit
-            doses_taken: 0,
-            start_date: new Date(),
-            status: 'active'
-          });
+          // Check if this product is already being tracked
+          const existing_product = dosage_tracking.products.find(
+            p => p.product.toString() === product._id.toString()
+          );
           
-          await dosage_tracking.save();
-          console.log(`Dosage tracking initialized for product ${product.name.en} in order ${order.order_number}`);
+          if (!existing_product) {
+            // Add product to tracking
+            dosage_tracking.products.push({
+              product: product._id,
+              order: order._id,
+              start_date: today,
+              is_active: true
+            });
+            
+            // Create check-ins for today and tomorrow based on product settings
+            const times_of_day = ['morning', 'afternoon', 'night'];
+            const dosage_schedule = product.dosage_schedule || 'daily';
+            
+            // Create check-ins for today
+            times_of_day.forEach(time => {
+              dosage_tracking.check_ins.push({
+                date: new Date(today),
+                time_of_day: time,
+                product: product._id,
+                checked_in: false
+              });
+            });
+            
+            // Create check-ins for tomorrow
+            times_of_day.forEach(time => {
+              dosage_tracking.check_ins.push({
+                date: new Date(tomorrow),
+                time_of_day: time,
+                product: product._id,
+                checked_in: false
+              });
+            });
+            
+            console.log(`Dosage tracking initialized for product ${product.name.en} in order ${order.order_number}`);
+          }
         }
       }
+      
+      // Save the updated dosage tracking document
+      await dosage_tracking.save();
     }
   } catch (error) {
     console.error('Error initializing dosage tracking for order:', error);
