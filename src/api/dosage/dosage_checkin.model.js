@@ -88,7 +88,7 @@ const dosage_checkin_schema = new mongoose.Schema({
   reminder_settings: {
     enabled: {
       type: Boolean,
-      default: false
+      default: true
     },
     morning_time: {
       type: String,
