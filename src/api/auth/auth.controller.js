@@ -419,6 +419,7 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
       success: true,
       message: 'Firebase authentication successful. Account creation needed.',
       registration_needed: true,
+      data: { 
         user: {
           id: firebase_user_info.firebase_uid,
           name: firebase_user_info.name || 'User',
@@ -428,6 +429,7 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
           auth_type: 'firebase',
           profile_image: firebase_user_info.profile_image || null
         }
+      }
     });
   } catch (error) {
     return res.status(401).json({
