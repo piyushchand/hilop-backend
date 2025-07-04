@@ -185,9 +185,11 @@ exports.get_cart = async_handler(async (req, res) => {
   // Update available_coins from the user we already fetched
   const available_coins = user?.hilop_coins || 0;
   
+  // Initialize plan discount
+  let plan_discount = 0;
+  
   // Calculate plan discount if a plan is selected
   if(cart?.selected_plan){
-    let plan_discount = 0;
     const selected_plan = cart.selected_plan;
     
     if (selected_plan && selected_plan.discount > 0) {
