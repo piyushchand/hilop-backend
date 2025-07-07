@@ -307,6 +307,10 @@ exports.complete_test = asyncHandler(async (req, res) => {
         recommendation_type
       });
       
+    }
+    
+   
+  }
       // Add only one of the product to the cart regardless of the total count needed
       // Check if product already exists in cart
       const existing_item_index = cart.items.findIndex(
@@ -323,18 +327,15 @@ exports.complete_test = asyncHandler(async (req, res) => {
           quantity: 1,
         });
       }
-    }
-    
-    // Save the cart with the new items
-    await cart.save();
-  }
+      // Save the cart with the new items
+      await cart.save();
 
-  // Get treatment plans with populated product details
-  const treatment_plans = await TreatmentPlan.find({ user_id, test_result_id: test_result._id })
-    .populate('product_id', 'name images');
-    
-  // Map treatment plans to include only product name, image, and total months
-  const simplified_treatment_plans = treatment_plans.map(plan => ({
+      // Get treatment plans with populated product details
+      const treatment_plans = await TreatmentPlan.find({ user_id, test_result_id: test_result._id })
+        .populate('product_id', 'name images');
+        
+      // Map treatment plans to include only product name, image, and total months
+      const simplified_treatment_plans = treatment_plans.map(plan => ({
     product_name: plan.product_id.name,
     product_image: plan.product_id.images && plan.product_id.images.length > 0 ? plan.product_id.images[0] : null,
     total_months: plan.total_count
