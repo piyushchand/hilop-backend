@@ -245,35 +245,36 @@ exports.get_dosage_tracking = async_handler(async (req, res) => {
       // Check if target date is today or in the past 2 days, but not in the future
       const is_eligible_date = target_date <= today && target_date >= two_days_ago;
       
-      // Format dosage times with check-in status for all time periods
-      const dosages = times_of_day.map(time_of_day => {
-        const check_in = check_in_map[time_of_day];
-        
-        // Check if product is configured for this time of day
-        const time_enabled = 
-          time_of_day === 'morning' ? product.take_in_morning : 
-          time_of_day === 'afternoon' ? product.take_in_afternoon : 
-          time_of_day === 'night' ? product.take_in_night : 
-          false;
-        
-        if (check_in) {
-          const can_check_in = !check_in.checked_in && is_eligible_date && time_enabled;
+      // Format dosage times with check-in status only for enabled time periods
+      const dosages = times_of_day
+        .filter(time_of_day => {
+          // Only include time periods that are enabled for this product
+          return time_of_day === 'morning' ? product.take_in_morning : 
+                 time_of_day === 'afternoon' ? product.take_in_afternoon : 
+                 time_of_day === 'night' ? product.take_in_night : 
+                 false;
+        })
+        .map(time_of_day => {
+          const check_in = check_in_map[time_of_day];
           
-          return {
-            time_of_day: time_of_day,
-            checked_in: check_in.checked_in,
-            checked_in_at: check_in.checked_in_at,
-            can_check_in: can_check_in
-          };
-        } else {
-          return {
-            time_of_day: time_of_day,
-            checked_in: false,
-            checked_in_at: null,
-            can_check_in: is_eligible_date && time_enabled
-          };
-        }
-      });
+          if (check_in) {
+            const can_check_in = !check_in.checked_in && is_eligible_date;
+            
+            return {
+              time_of_day: time_of_day,
+              checked_in: check_in.checked_in,
+              checked_in_at: check_in.checked_in_at,
+              can_check_in: can_check_in
+            };
+          } else {
+            return {
+              time_of_day: time_of_day,
+              checked_in: false,
+              checked_in_at: null,
+              can_check_in: is_eligible_date
+            };
+          }
+        });
       
       // Sort dosages by time of day (morning, afternoon, night)
       const time_order = { 'morning': 1, 'afternoon': 2, 'night': 3 };
