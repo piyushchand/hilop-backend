@@ -244,9 +244,9 @@ exports.complete_test = asyncHandler(async (req, res) => {
   }).select('name image_urls bmi_recommendations take_in_morning take_in_night');
     
     // Only create treatment plans if BMI data is available
+    let cart = await Cart.findOne({ user: user_id });
   if (test_specific_products.length > 0 && bmi_value) {
     // Get or create user's cart
-    let cart = await Cart.findOne({ user: user_id });
     if (!cart) {
       cart = new Cart({ user: user_id, items: [] });
     }
