@@ -307,14 +307,10 @@ exports.complete_test = asyncHandler(async (req, res) => {
         recommendation_type
       });
       
-    }
-    
-   
-  }
       // Add only one of the product to the cart regardless of the total count needed
       // Check if product already exists in cart
       const existing_item_index = cart.items.findIndex(
-        item => item.product.toString() === product._id.toString()
+        item => item.product && item.product.toString() === product._id.toString()
       );
       
       if (existing_item_index !== -1) {
@@ -327,6 +323,8 @@ exports.complete_test = asyncHandler(async (req, res) => {
           quantity: 1,
         });
       }
+    }
+  }
       // Save the cart with the new items
       await cart.save();
 
