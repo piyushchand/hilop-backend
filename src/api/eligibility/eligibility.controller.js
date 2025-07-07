@@ -50,12 +50,12 @@ const check_eligibility = async_handler(async (req, res) => {
       if (!item.product) continue;
       
       // Check if this product supports progress tracking
-      if (item.product.supports_weight_loss_tracking) {
+      if (item.product.supports_weight_loss_tracking && !weight_loss_eligible) {
         weight_loss_eligible = true;
       }
       
       // Check if this product supports diet tracking
-      if (item.product.enable_diet_reminders) {
+      if (item.product.enable_diet_reminders && !diet_tracking_eligible) {
         diet_tracking_eligible = true;
       }
       
