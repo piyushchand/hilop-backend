@@ -180,7 +180,7 @@ exports.get_cart = async_handler(async (req, res) => {
   const plans = await getActivePlansCached();
 
   // Calculate plan discounts
-  const plan_discounts = await calculate_plan_discounts(cart_items, plans);
+  const plan_discounts = await calculate_plan_discounts(cart_items);
 
   // Update available_coins from the user we already fetched
   const available_coins = user?.hilop_coins || 0;
@@ -189,8 +189,8 @@ exports.get_cart = async_handler(async (req, res) => {
   let plan_discount = 0;
   
   // Calculate plan discount if a plan is selected
-  if(cart?.selected_plan){
-    const selected_plan = cart.selected_plan;
+  if(cartDoc?.selected_plan){
+    const selected_plan = cartDoc.selected_plan;
     
     if (selected_plan && selected_plan.discount > 0) {
       // Calculate subtotal of only products that are eligible for plan discount (duration_days > 0)
@@ -214,11 +214,11 @@ exports.get_cart = async_handler(async (req, res) => {
   let coin_discount = 0;
   let coins_used = 0;
   let discount_percentage = 0;
-  if(cart?.use_coins){
+  if(cartDoc?.use_coins){
     let coin_discount_result = await coin_service.calculate_coin_discount(
       req.user.id,
       subtotal,
-      cart.use_coins
+      cartDoc.use_coins
     );
   
     coins_used = coin_discount_result.coins_used;
@@ -228,14 +228,14 @@ exports.get_cart = async_handler(async (req, res) => {
 
   // Get coupon discount if a coupon is applied
   let coupon_discount = 0;
-  if (cart.coupon) {
+  if (cartDoc.coupon) {
     // Calculate coupon discount based on original subtotal
-    if (cart.coupon.discount_type === 'percentage') {
+    if (cartDoc.coupon.discount_type === 'percentage') {
       // Apply percentage discount to the full subtotal
-      coupon_discount = subtotal * (cart.coupon.discount_value / 100);
+      coupon_discount = subtotal * (cartDoc.coupon.discount_value / 100);
     } else {
       // For fixed amount discounts, use the discount value
-      coupon_discount = cart.coupon.discount_value;
+      coupon_discount = cartDoc.coupon.discount_value;
     }
     
     // Round the coupon discount to 2 decimal places
@@ -245,10 +245,10 @@ exports.get_cart = async_handler(async (req, res) => {
     coupon_discount = Math.min(coupon_discount, subtotal);
     
     // Update the stored discount amount to reflect the current calculation
-    cart.coupon.discount_amount = coupon_discount;
+    cartDoc.coupon.discount_amount = coupon_discount;
     
     // Save the updated coupon discount to the database
-    await Cart.updateOne({ _id: cart._id }, {
+    await Cart.updateOne({ _id: cartDoc._id }, {
       'coupon.discount_amount': coupon_discount
     });
   }
@@ -286,13 +286,13 @@ exports.get_cart = async_handler(async (req, res) => {
       items: cart_items,
       subtotal: subtotal,
       available_coins: available_coins,
-      use_coins: cart.use_coins,
+      use_coins: cartDoc.use_coins || false,
       coins_used: coins_used,
       coin_discount: final_coin_discount,
       discount_percentage: discount_percentage,
-      coupon: cart.coupon,
+      coupon: cartDoc.coupon || null,
       coupon_discount: final_coupon_discount,
-      plan: cart.selected_plan,
+      plan: cartDoc.selected_plan || null,
       plan_discount: final_plan_discount,
       available_plans: plan_discounts,
       total_price: total_price,
