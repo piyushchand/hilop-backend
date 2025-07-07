@@ -243,71 +243,74 @@ exports.complete_test = asyncHandler(async (req, res) => {
     is_active: true
   }).select('name image_urls bmi_recommendations take_in_morning take_in_night');
     
-    // Only create treatment plans if BMI data is available
-    let cart = await Cart.findOne({ user: user_id });
-  if (test_specific_products.length > 0 && bmi_value) {
-    // Get or create user's cart
-    if (!cart) {
-      cart = new Cart({ user: user_id, items: [] });
-    }
-    
+  // Get or create user's cart
+  let cart = await Cart.findOne({ user: user_id });
+  if (!cart) {
+    cart = new Cart({ user: user_id, items: [] });
+  }
+  
+  // Process products if available
+  if (test_specific_products.length > 0) {
     // Process each product
     for (const product of test_specific_products) {
       let total_count = 1; // Default treatment plan quantity
       let recommendation_type = 'test_specific';
       
-      // If product has BMI recommendations and we have BMI data, check for matches
-      if (bmi_value && product.bmi_recommendations && product.bmi_recommendations.length > 0) {
-        const matching_range = product.bmi_recommendations.find(
-          range => bmi_value >= range.min && bmi_value <= range.max
-        );
-        
-        if (matching_range) {
-          total_count = matching_range.count;
-          recommendation_type = 'bmi_based';
+      // Create treatment plans if BMI data is available
+      if (bmi_value) {
+        // If product has BMI recommendations and we have BMI data, check for matches
+        if (product.bmi_recommendations && product.bmi_recommendations.length > 0) {
+          const matching_range = product.bmi_recommendations.find(
+            range => bmi_value >= range.min && bmi_value <= range.max
+          );
+          
+          if (matching_range) {
+            total_count = matching_range.count;
+            recommendation_type = 'bmi_based';
+          }
         }
+        
+        // Get the product image URL (first one if available)
+        const image_url = product.image_urls && product.image_urls.length > 0 ? product.image_urls[0] : null;
+        
+        // Determine dosage schedule based on product timing preferences and total_count
+        let dosage_schedule;
+        
+        // If product has specific timing preferences, use them
+        if (product.take_in_morning && product.take_in_night) {
+          dosage_schedule = '1-0-1';  // Morning and night dosage
+        } else if (product.take_in_morning && !product.take_in_night) {
+          dosage_schedule = '1-0-0';  // Morning only
+        } else if (!product.take_in_morning && product.take_in_night) {
+          dosage_schedule = '0-0-1';  // Night only
+        } else {
+          // Fallback to total_count based logic if no specific timing preferences
+          dosage_schedule = total_count <= 1 ? '1' : total_count <= 2 ? '1-0-1' : '1-1-1';
+        }
+        
+        // Create a treatment plan for this product
+        const treatment_plan = await TreatmentPlan.create({
+          user_id,
+          product_id: product._id,
+          test_result_id: test_result._id,
+          total_count,
+          image_url,
+          dosage_schedule
+        });
+        
+        // Add to recommended products list for response
+        recommended_products.push({
+          _id: product._id,
+          name: product.name,
+          treatment_plan_id: treatment_plan._id,
+          total_count,
+          purchased_count: 0,
+          dosage_schedule,
+          recommendation_type
+        });
       }
       
-      // Get the product image URL (first one if available)
-      const image_url = product.image_urls && product.image_urls.length > 0 ? product.image_urls[0] : null;
-      
-      // Determine dosage schedule based on product timing preferences and total_count
-      let dosage_schedule;
-      
-      // If product has specific timing preferences, use them
-      if (product.take_in_morning && product.take_in_night) {
-        dosage_schedule = '1-0-1';  // Morning and night dosage
-      } else if (product.take_in_morning && !product.take_in_night) {
-        dosage_schedule = '1-0-0';  // Morning only
-      } else if (!product.take_in_morning && product.take_in_night) {
-        dosage_schedule = '0-0-1';  // Night only
-      } else {
-        // Fallback to total_count based logic if no specific timing preferences
-        dosage_schedule = total_count <= 1 ? '1' : total_count <= 2 ? '1-0-1' : '1-1-1';
-      }
-      
-      // Create a treatment plan for this product
-      const treatment_plan = await TreatmentPlan.create({
-        user_id,
-        product_id: product._id,
-        test_result_id: test_result._id,
-        total_count,
-        image_url,
-        dosage_schedule
-      });
-      
-      // Add to recommended products list for response
-      recommended_products.push({
-        _id: product._id,
-        name: product.name,
-        treatment_plan_id: treatment_plan._id,
-        total_count,
-        purchased_count: 0,
-        dosage_schedule,
-        recommendation_type
-      });
-      
-      // Add only one of the product to the cart regardless of the total count needed
+      // Add product to cart regardless of BMI value
       // Check if product already exists in cart
       const existing_item_index = cart.items.findIndex(
         item => item.product && item.product.toString() === product._id.toString()
@@ -324,16 +327,17 @@ exports.complete_test = asyncHandler(async (req, res) => {
         });
       }
     }
+    
+    // Save the cart with the new items
+    await cart.save();
   }
-      // Save the cart with the new items
-      await cart.save();
 
-      // Get treatment plans with populated product details
-      const treatment_plans = await TreatmentPlan.find({ user_id, test_result_id: test_result._id })
-        .populate('product_id', 'name images');
-        
-      // Map treatment plans to include only product name, image, and total months
-      const simplified_treatment_plans = treatment_plans.map(plan => ({
+  // Get treatment plans with populated product details
+  const treatment_plans = await TreatmentPlan.find({ user_id, test_result_id: test_result._id })
+    .populate('product_id', 'name images');
+    
+  // Map treatment plans to include only product name, image, and total months
+  const simplified_treatment_plans = treatment_plans.map(plan => ({
     product_name: plan.product_id.name,
     product_image: plan.product_id.images && plan.product_id.images.length > 0 ? plan.product_id.images[0] : null,
     total_months: plan.total_count
