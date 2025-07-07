@@ -44,7 +44,9 @@ exports.get_profile = async_handler(async (req, res) => {
       is_verified: user_data.is_verified,
       hilop_coins: user_data.hilop_coins,
       purchased_products: user_data.purchased_products,
-      auth_type: user_data.auth_type
+      auth_type: user_data.auth_type,
+      referral_code: user_data.referral_code,
+      referred_by: user_data.referred_by
     }
   });
 });

@@ -69,6 +69,18 @@ const UserSchema = new mongoose.Schema({
     type: [mongoose.Schema.Types.ObjectId],
     ref: 'Product',
     default: []
+  },
+  // Unique referral code for each user
+  referral_code: {
+    type: String,
+    unique: true,
+    required: true,
+    trim: true
+  },
+  // Stores the referral code or user ID of the referrer (null if not referred)
+  referred_by: {
+    type: String,
+    default: null
   }
 }, {
   timestamps: true

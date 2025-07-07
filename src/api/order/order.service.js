@@ -149,7 +149,7 @@ exports.process_order = async (params) => {
     const order = new Order(orderData);
 
     await order.save({ session });
-    
+
     // Create Delhivery shipping order
     await create_shipping_order(order, address, products, session);
 
@@ -161,6 +161,29 @@ exports.process_order = async (params) => {
         { session }
       );
     }
+
+    // --- Referral Reward Logic ---
+    // Credit referrer if this is the user's first order and they were referred
+    const user = await User.findById(user_id);
+    if (user && user.referred_by) {
+      // Check if this is the user's first order
+      const order_count = await Order.countDocuments({ user: user_id });
+      if (order_count === 1) {
+        // Get referrer
+        const referrer = await User.findOne({ referral_code: user.referred_by });
+        if (referrer) {
+          // Get company referral reward
+          const Company = require('../company/company.model');
+          const company = await Company.findOne();
+          const referral_coin_reward = company && company.coins && company.coins.referral_coin_reward ? company.coins.referral_coin_reward : 25;
+          // Credit coins to referrer (respect max balance)
+          await coin_service.credit_coins(referrer._id, referral_coin_reward, 'Referral reward', session);
+          // Optionally, log the referral reward
+          console.log(`Credited ${referral_coin_reward} Hilop coins to referrer ${referrer._id} for referring user ${user_id}`);
+        }
+      }
+    }
+    // --- End Referral Reward Logic ---
 
     return order;
   } catch (error) {

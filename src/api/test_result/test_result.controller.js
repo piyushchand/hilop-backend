@@ -243,8 +243,8 @@ exports.complete_test = asyncHandler(async (req, res) => {
     is_active: true
   }).select('name image_urls bmi_recommendations take_in_morning take_in_night');
     
-    // If we have products with matching BMI ranges, create treatment plans and add one product to the cart
-  if (test_specific_products.length > 0) {
+    // Only create treatment plans if BMI data is available
+  if (test_specific_products.length > 0 && bmi_value) {
     // Get or create user's cart
     let cart = await Cart.findOne({ user: user_id });
     if (!cart) {

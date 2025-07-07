@@ -44,13 +44,41 @@ exports.register = asyncHandler(async (req, res) => {
     await User.findByIdAndDelete(existing_user._id);
   }
 
+  // Import referral utility
+  const { generate_unique_referral_code, validate_referral_code } = require('../../utils/referral');
+
+  // Handle referral code logic
+  let referred_by = null;
+  if (req.body.referral_code) {
+    const referrer = await validate_referral_code(req.body.referral_code);
+    if (!referrer) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid referral code.'
+      });
+    }
+    // Prevent self-referral (by email or mobile)
+    if ((referrer.email === email) || (referrer.mobile_number === formatted_mobile_number)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Self-referral is not allowed.'
+      });
+    }
+    referred_by = referrer.referral_code;
+  }
+
+  // Generate unique referral code for this user
+  const user_referral_code = await generate_unique_referral_code();
+
   // Create new user
   const user = await User.create({
     name,
     email,
     mobile_number: formatted_mobile_number,
     birthdate,
-    auth_type
+    auth_type,
+    referral_code: user_referral_code,
+    referred_by
   });
 
   // Send OTP using Twilio Verify

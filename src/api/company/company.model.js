@@ -211,7 +211,6 @@ const company_schema = new mongoose.Schema({
     }
   },
 
-  // Hilop coin settings
   coins: {
     daily_check_in_reward: {
       type: Number,
@@ -222,10 +221,14 @@ const company_schema = new mongoose.Schema({
       type: Number,
       default: 1000,
       min: [0, 'Maximum coin balance cannot be negative']
+    },
+    referral_coin_reward: {
+      type: Number,
+      default: 0,
+      min: [0, 'Referral coin reward cannot be negative']
     }
   },
   
-  // Invoice specific settings
   invoice: {
     prefix: {
       type: String,

@@ -117,7 +117,15 @@ const check_eligibility = async_handler(async (req, res) => {
       check_in_date.setHours(0, 0, 0, 0);
       return check_in_date.getTime() === today.getTime();
     }));
-  
+    
+    const orders = await Order.find({
+      user: user_id,
+      status: 'delivered'
+    });
+    if (orders.length <= 0) {
+      has_active_order = false;
+    };
+
   // Check for active treatment plans (not completed)
   const active_treatment_plan = await TreatmentPlan.findOne({
     user_id: user_id,
