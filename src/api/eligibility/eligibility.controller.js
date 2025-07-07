@@ -123,7 +123,7 @@ const check_eligibility = async_handler(async (req, res) => {
       status: 'delivered'
     });
     if (orders.length <= 0) {
-      has_active_order = false;
+      has_active_dosages = false;
     };
 
   // Check for active treatment plans (not completed)
