@@ -50,12 +50,12 @@ const check_eligibility = async_handler(async (req, res) => {
       if (!item.product) continue;
       
       // Check if this product supports progress tracking
-      if (item.product.supports_weight_loss_tracking && !weight_loss_eligible) {
+      if (item.product.supports_weight_loss_tracking) {
         weight_loss_eligible = true;
       }
       
       // Check if this product supports diet tracking
-      if (item.product.enable_diet_reminders && !diet_tracking_eligible) {
+      if (item.product.enable_diet_reminders) {
         diet_tracking_eligible = true;
       }
       
@@ -108,7 +108,7 @@ const check_eligibility = async_handler(async (req, res) => {
   const dosage_tracking = await DosageCheckin.findOne({
     user: user_id,
     is_active: true
-  });
+  }).populate('products.product');
   
   // Check if there are any dosages for today that can be checked in
   has_active_dosages = !!(dosage_tracking && dosage_tracking.check_ins && 
@@ -118,13 +118,26 @@ const check_eligibility = async_handler(async (req, res) => {
       return check_in_date.getTime() === today.getTime();
     }));
     
+  // Check if any delivered order has a product from dosage_tracking.products array
+  if (has_active_dosages && dosage_tracking && dosage_tracking.products && dosage_tracking.products.length > 0) {
     const orders = await Order.find({
       user: user_id,
       status: 'delivered'
-    });
-    if (orders.length <= 0) {
-      has_active_dosages = false;
-    };
+    })
+    
+    // Get product IDs from dosage_tracking.products
+    const dosage_product_ids = dosage_tracking.products.map(p => p.product._id.toString());
+    
+    // Check if any delivered order has a product from dosage_tracking.products
+    const has_matching_product = orders.some(order => 
+      order.items.some(item => 
+        item.product && dosage_product_ids.includes(item.product.toString())
+      )
+    );
+    
+    // Update has_active_dosages based on matching products
+    has_active_dosages = has_active_dosages && has_matching_product;
+  }
 
   // Check for active treatment plans (not completed)
   const active_treatment_plan = await TreatmentPlan.findOne({
