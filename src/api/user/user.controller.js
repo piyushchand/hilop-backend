@@ -54,7 +54,7 @@ exports.get_profile = async_handler(async (req, res) => {
 /**
  * @desc    Update user profile
  * @route   PUT /api/v1/user/profile
- * @access  Private
+ * @access  Private 
  */
 exports.update_profile = async_handler(async (req, res) => {
   // Validate request data
