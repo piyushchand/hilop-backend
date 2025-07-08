@@ -293,7 +293,7 @@ exports.get_dosage_tracking = async_handler(async (req, res) => {
   res.status(200).json({
     success: true,
     data: {
-      date: target_date.toISOString().split('T')[0],
+      date: target_date,
       day: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][target_date.getDay()],
       products: products_data,
       reminder_settings: dosage_tracking.reminder_settings,

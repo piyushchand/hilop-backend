@@ -318,7 +318,7 @@ exports.complete_test = asyncHandler(async (req, res) => {
       
       if (existing_item_index !== -1) {
         // Update quantity if product already in cart (increment by 1)
-        cart.items[existing_item_index].quantity += 1;
+        // cart.items[existing_item_index].quantity += 1;
       } else {
         // Add new product to cart with quantity 1
         cart.items.push({
