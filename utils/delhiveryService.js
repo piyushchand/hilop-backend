@@ -1,11 +1,9 @@
 /**
- * Delhivery API Service (MOCK IMPLEMENTATION)
- * Mock utility functions for simulating Delhivery APIs
- * This is a temporary bypass implementation that returns fake data
+ * Delhivery API Service
+ * Production-ready utility functions for Delhivery APIs
  */
 
-// Mock implementation doesn't need axios for real API calls
-// but we'll keep the config imports for consistency
+const axios = require('axios');
 const { 
   DELHIVERY_APIS, 
   DELHIVERY_AUTH, 
@@ -13,7 +11,7 @@ const {
 } = require('../config/delhiveryConfig');
 
 /**
- * Mock function for creating headers (not actually used in mock implementation)
+ * Create headers for Delhivery API requests
  * @param {Object} additionalHeaders - Additional headers to include
  * @returns {Object} - Headers object
  */
@@ -26,251 +24,389 @@ const create_headers = (additionalHeaders = {}) => {
 };
 
 /**
- * Mock function to check serviceability of a pincode
+ * Handle API errors consistently
+ * @param {Error} error - Error object from axios
+ * @param {String} operation - Description of the operation that failed
+ * @throws {Error} - Rethrows with more context
+ */
+const handle_api_error = (error, operation) => {
+  console.error(`Delhivery API Error (${operation}):`, error);
+  
+  let error_message = 'Unknown error occurred';
+  let status_code = 500;
+  
+  if (error.response) {
+    // The request was made and the server responded with a status code
+    // that falls out of the range of 2xx
+    status_code = error.response.status;
+    error_message = error.response.data?.error || 
+                   error.response.data?.message || 
+                   `API responded with status ${error.response.status}`;
+    console.error('Response data:', error.response.data);
+  } else if (error.request) {
+    // The request was made but no response was received
+    error_message = 'No response received from Delhivery API';
+    console.error('No response received:', error.request);
+  } else {
+    // Something happened in setting up the request that triggered an Error
+    error_message = error.message;
+  }
+  
+  const enhanced_error = new Error(`Delhivery ${operation} failed: ${error_message}`);
+  enhanced_error.status = status_code;
+  enhanced_error.original_error = error;
+  enhanced_error.delhivery_operation = operation;
+  
+  throw enhanced_error;
+};
+
+/**
+ * Check serviceability of a pincode
  * @param {string} pincode - Pincode to check
- * @returns {Promise<Object>} - Mock serviceability details
+ * @returns {Promise<Object>} - Serviceability details
  */
 const check_serviceability = async (pincode) => {
   try {
-    console.log(`[MOCK] Checking serviceability for pincode: ${pincode}`);
+    console.log(`Checking serviceability for pincode: ${pincode}`);
     
-    // Generate mock response based on pincode
-    // For demo purposes, we'll make all pincodes serviceable
-    const mockResponse = {
-      delivery_codes: {
-        [pincode]: {
-          district: 'Mock District',
-          pre_paid: 'Y',
-          cash: 'Y',
-          cod: 'Y',
-          return_pickup: 'Y',
-          pickup: 'Y',
-          expected_delivery_days: '3-5',
-          repl_pickup: 'Y',
-          repl_courier: 'Delhivery Surface',
-          state_code: 'MH',
-          is_serviceable: true
-        }
-      },
-      success: true
+    // Prepare request parameters
+    const params = {
+      // token: DELHIVERY_AUTH.API_KEY,
+      filter_codes: pincode
     };
     
-    return mockResponse;
+    // Make API request
+    const response = await axios.get(`${DELHIVERY_APIS.CHECK_SERVICEABILITY}?filter_codes=${pincode}`, {
+    
+      headers: create_headers()
+    });
+    
+    // Process response
+    const data = response.data;
+    
+    // Check if pincode is in delivery_codes
+    if (data.delivery_codes.length === 0 || !data.delivery_codes[0].postal_code) {
+      return {
+        success: false,
+        message: 'Pincode not found or not serviceable',
+        delivery_codes: {}
+      };
+    }
+    
+    // Add explicit is_serviceable flag for easier checking
+    const pincodeData = data.delivery_codes[0].postal_code;
+    pincodeData.is_serviceable = 
+      pincodeData.pre_paid === 'Y' && 
+      pincodeData.cash === 'Y' && 
+      pincodeData.pickup === 'Y';
+    
+    return {
+      success: true,
+      delivery_codes: {
+        [pincode]: pincodeData
+      }
+    };
   } catch (error) {
-    console.error('[MOCK] Error in serviceability check:', error.message);
-    throw error;
+    handle_api_error(error, 'serviceability check');
   }
 };
 
 /**
- * Mock function to create a new delivery order
+ * Create a new delivery order
  * @param {Object} orderData - Order details
- * @returns {Promise<Object>} - Mock created order details
+ * @returns {Promise<Object>} - Created order details
  */
 const create_order = async (orderData) => {
   try {
-    console.log(`[MOCK] Creating delivery order for: ${orderData.order_id}`);
+    console.log(`Creating delivery order for: ${orderData.order_id}`);
     
-    // Generate a random waybill number for tracking
-    const generateWaybill = () => {
-      const prefix = 'MOCK';
-      const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
-      return `${prefix}${randomDigits}`;
+    // Format the shipment data according to Delhivery API requirements
+    const shipment = {
+      client: DELHIVERY_AUTH.CLIENT_NAME,
+      name: orderData.shipping_address.name,
+      add: orderData.shipping_address.address,
+      pin: orderData.shipping_address.zipcode,
+      city: orderData.shipping_address.city,
+      state: orderData.shipping_address.state,
+      country: orderData.shipping_address.country,
+      phone: orderData.shipping_address.phone_number,
+      order: orderData.order_id,
+      payment_mode: orderData.payment_method === 'COD' ? 'COD' : 'Prepaid',
+      cod_amount: orderData.payment_method === 'COD' ? orderData.total_amount.toString() : '0',
+      total_amount: orderData.total_amount.toString(),
+      shipment_length: orderData.shipment_length || '10',
+      shipment_width: orderData.shipment_width || '10',
+      shipment_height: orderData.shipment_height || '10',
+      weight: orderData.weight || '0.5',
+      product_quantity: orderData.items?.length?.toString() || '1',
+      waybill: orderData.waybill || '',  // If waybill is pre-generated
+      products_desc: orderData.items?.map(item => item.name).join(', ') || 'Health Products',
+      return_pin: DELHIVERY_WAREHOUSE.RETURN_PIN,
+      return_city: DELHIVERY_WAREHOUSE.CITY,
+      return_state: DELHIVERY_WAREHOUSE.STATE,
+      return_country: DELHIVERY_WAREHOUSE.COUNTRY,
+      return_phone: DELHIVERY_WAREHOUSE.PHONE,
+      return_add: DELHIVERY_WAREHOUSE.ADDRESS,
+      return_name: DELHIVERY_WAREHOUSE.NAME
     };
     
-    const waybill = generateWaybill();
-    
-    // Create mock successful response
-    const mockResponse = {
-      success: true,
-      packages: [
-        {
-          client: DELHIVERY_AUTH.CLIENT_NAME || 'HILOP',
-          reference_id: orderData.order_id,
-          waybill: waybill,
-          payment: orderData.payment_method === 'COD' ? 'COD' : 'Prepaid',
-          cod_amount: orderData.payment_method === 'COD' ? orderData.total_amount : '0',
-          status: 'Pickup Scheduled',
-          status_code: 'PKS',
-          status_datetime: new Date().toISOString(),
-          expected_delivery_date: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-        }
-      ],
-      message: 'Order created successfully'
+    // Prepare the request data
+    const requestData = {
+      format: 'json',
+      data: JSON.stringify({
+        shipments: [shipment],
+        pickup_location: DELHIVERY_WAREHOUSE.NAME
+      })
     };
     
-    // Log the mock response for debugging
-    console.log(`[MOCK] Created order with waybill: ${waybill}`);
+    // Make API request
+    const response = await axios.post(
+      DELHIVERY_APIS.CREATE_ORDER,
+      requestData,
+      { headers: create_headers() }
+    );
     
-    return mockResponse;
+    // Process response
+    const data = response.data;
+    
+    // Check for errors in the response
+    if (data.packages && data.packages.length > 0) {
+      const packageData = data.packages[0];
+      
+      // Format the response for consistency
+      return {
+        success: true,
+        packages: data.packages,
+        message: 'Order created successfully',
+        waybill: packageData.waybill
+      };
+    } else if (data.error) {
+      throw new Error(data.error);
+    } else {
+      throw new Error('Unknown error occurred while creating order');
+    }
   } catch (error) {
-    console.error('[MOCK] Error creating order:', error.message);
-    throw error;
+    handle_api_error(error, 'order creation');
   }
 };
 
 /**
- * Mock function to track an order by waybill
+ * Track an order by waybill
  * @param {string} waybill - Waybill number
- * @returns {Promise<Object>} - Mock tracking details
+ * @returns {Promise<Object>} - Tracking details
  */
 const track_order = async (waybill) => {
   try {
-    console.log(`[MOCK] Tracking order with waybill: ${waybill}`);
+    console.log(`Tracking order with waybill: ${waybill}`);
     
-    // Generate random status based on waybill
-    // This will provide different statuses for different waybills but consistent for the same waybill
-    const statuses = [
-      { code: 'PKS', desc: 'Pickup Scheduled' },
-      { code: 'PKD', desc: 'Picked' },
-      { code: 'DPC', desc: 'Dispatched' },
-      { code: 'INT', desc: 'In Transit' },
-      { code: 'OFD', desc: 'Out For Delivery' },
-      { code: 'DEL', desc: 'Delivered' }
-    ];
-    
-    // Use the waybill to determine a consistent status
-    // If waybill starts with 'MOCK', use the last digit to determine status
-    let statusIndex = 0;
-    if (waybill.startsWith('MOCK')) {
-      const lastDigit = parseInt(waybill.slice(-1));
-      statusIndex = lastDigit % statuses.length;
-    } else {
-      // For non-mock waybills, use a random status
-      statusIndex = Math.floor(Math.random() * statuses.length);
-    }
-    
-    const status = statuses[statusIndex];
-    
-    const mockResponse = {
-      success: true,
-      tracking_data: {
-        shipment_id: waybill,
-        status: status.desc,
-        status_code: status.code,
-        current_location: 'Mock Location',
-        updated_at: new Date().toISOString(),
-        expected_delivery_date: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        tracking_history: [
-          {
-            status: status.desc,
-            status_code: status.code,
-            location: 'Mock Location',
-            timestamp: new Date().toISOString()
-          }
-        ]
-      }
+    // Prepare request parameters
+    const params = {
+      waybill: waybill,
+      token: DELHIVERY_AUTH.API_KEY
     };
     
-    return mockResponse;
+    // Make API request
+    const response = await axios.get(DELHIVERY_APIS.TRACK_ORDER, {
+      params,
+      headers: create_headers()
+    });
+    
+    // Process response
+    const data = response.data;
+    
+    // Check if tracking data exists
+    if (!data.ShipmentData || data.ShipmentData.length === 0) {
+      return {
+        success: false,
+        message: 'No tracking information found for this waybill',
+        waybill
+      };
+    }
+    
+    const shipmentData = data.ShipmentData[0];
+    const scans = shipmentData.Scans || [];
+    
+    // Format checkpoints
+    const checkpoints = scans.map(scan => ({
+      status_code: scan.ScanCode,
+      status_description: scan.ScanDetail,
+      location: scan.ScannedLocation,
+      date: scan.ScanDateTime.split(' ')[0],
+      time: scan.ScanDateTime.split(' ')[1]
+    })).sort((a, b) => {
+      // Sort by date and time in descending order (newest first)
+      const dateA = new Date(`${a.date} ${a.time}`);
+      const dateB = new Date(`${b.date} ${b.time}`);
+      return dateB - dateA;
+    });
+    
+    // Get the latest status
+    const latestStatus = checkpoints.length > 0 ? checkpoints[0] : null;
+    
+    return {
+      success: true,
+      waybill,
+      status_code: latestStatus ? latestStatus.status_code : 'UKN',
+      status_description: latestStatus ? latestStatus.status_description : 'Unknown',
+      status_date: latestStatus ? `${latestStatus.date} ${latestStatus.time}` : null,
+      expected_delivery_date: shipmentData.ExpectedDeliveryDate,
+      last_location: latestStatus ? latestStatus.location : null,
+      checkpoints: checkpoints,
+      reference_number: shipmentData.ReferenceNo,
+      origin: shipmentData.Origin,
+      destination: shipmentData.Destination
+    };
   } catch (error) {
-    console.error('[MOCK] Error tracking order:', error.message);
-    throw error;
+    handle_api_error(error, 'order tracking');
   }
 };
 
 /**
- * Mock function to cancel an order
+ * Cancel an order
  * @param {string} waybill - Waybill number
- * @returns {Promise<Object>} - Mock cancellation details
+ * @returns {Promise<Object>} - Cancellation details
  */
 const cancel_order = async (waybill) => {
   try {
-    console.log(`[MOCK] Cancelling order with waybill: ${waybill}`);
+    console.log(`Cancelling order with waybill: ${waybill}`);
     
-    // Create mock successful cancellation response
-    const mockResponse = {
-      success: true,
+    // Prepare request data
+    const requestData = {
       waybill: waybill,
-      status: 'Cancelled',
-      cancellation_time: new Date().toISOString(),
-      message: 'Order cancelled successfully'
+      cancellation: true
     };
     
-    return mockResponse;
+    // Make API request
+    const response = await axios.post(
+      DELHIVERY_APIS.CANCEL_ORDER,
+      requestData,
+      { headers: create_headers() }
+    );
+    
+    // Process response
+    const data = response.data;
+    
+    // Check for success
+    if (data.success || data.status === 'success') {
+      return {
+        success: true,
+        waybill: waybill,
+        status: 'Cancelled',
+        cancellation_time: new Date().toISOString(),
+        message: data.message || 'Order cancelled successfully'
+      };
+    } else {
+      throw new Error(data.error || data.message || 'Failed to cancel order');
+    }
   } catch (error) {
-    console.error('[MOCK] Error cancelling order:', error.message);
-    throw error;
+    handle_api_error(error, 'order cancellation');
   }
 };
 
 /**
- * Mock function to generate waybills
+ * Generate waybills from Delhivery API
  * @param {number} count - Number of waybills to generate
- * @returns {Promise<Array>} - Mock generated waybills
+ * @returns {Promise<Array>} - Generated waybills
  */
 const generate_waybill = async (count = 1) => {
   try {
-    console.log(`[MOCK] Generating ${count} waybill(s)`);
+    console.log(`Generating ${count} waybill(s)`);
     
-    // Generate random waybill numbers
-    const generateWaybill = () => {
-      const prefix = 'MOCK';
-      const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
-      return `${prefix}${randomDigits}`;
+    // Prepare request parameters
+    const params = {
+      token: DELHIVERY_AUTH.API_KEY,
+      count: count
     };
     
-    // Create array of waybills based on count
-    const waybills = Array.from({ length: count }, () => generateWaybill());
+    // Make API request
+    const response = await axios.get(DELHIVERY_APIS.GENERATE_WAYBILL, {
+      params,
+      headers: create_headers()
+    });
     
-    // Create mock successful response
-    const mockResponse = {
+    // Process response
+    const data = response.data;
+    
+    // Check for success
+    if (!data.waybills || !Array.isArray(data.waybills) || data.waybills.length === 0) {
+      throw new Error('Failed to generate waybills or received empty response');
+    }
+    
+    return {
       success: true,
-      waybills: waybills,
-      count: waybills.length
+      waybills: data.waybills,
+      count: data.waybills.length,
+      message: `Generated ${data.waybills.length} waybill(s) successfully`
     };
-    
-    return mockResponse;
   } catch (error) {
-    console.error('[MOCK] Error generating waybill:', error.message);
-    throw error;
+    handle_api_error(error, 'waybill generation');
   }
 };
 
 /**
- * Mock function to create a return order
+ * Create a return order
  * @param {Object} returnData - Return order details
- * @returns {Promise<Object>} - Mock created return order details
+ * @returns {Promise<Object>} - Created return order details
  */
 const create_return = async (returnData) => {
   try {
-    console.log(`[MOCK] Creating return for waybill: ${returnData.waybill}`);
+    console.log(`Creating return for waybill: ${returnData.waybill}`);
     
-    // Generate a random return waybill number
-    const generateReturnWaybill = () => {
-      const prefix = 'MOCKR';
-      const randomDigits = Math.floor(10000000 + Math.random() * 90000000);
-      return `${prefix}${randomDigits}`;
+    // Prepare request data
+    const requestData = {
+      waybill: returnData.waybill,
+      return_reason: returnData.reason || 'Customer requested return',
+      return_type: returnData.return_type || 'Refund',
+      pickup_address: {
+        name: returnData.pickup_address?.name || returnData.customer_name,
+        add: returnData.pickup_address?.address || returnData.address,
+        city: returnData.pickup_address?.city || returnData.city,
+        state: returnData.pickup_address?.state || returnData.state,
+        country: returnData.pickup_address?.country || returnData.country || 'India',
+        pin: returnData.pickup_address?.zipcode || returnData.zipcode,
+        phone: returnData.pickup_address?.phone_number || returnData.phone_number
+      },
+      // Include any additional fields required by Delhivery
+      client: DELHIVERY_AUTH.CLIENT_NAME
     };
     
-    const returnWaybill = generateReturnWaybill();
+    // Make API request
+    const response = await axios.post(
+      DELHIVERY_APIS.CREATE_RETURN,
+      requestData,
+      { headers: create_headers() }
+    );
     
-    // Create mock successful response
-    const mockResponse = {
-      success: true,
-      original_waybill: returnData.waybill,
-      return_waybill: returnWaybill,
-      status: 'Return Initiated',
-      pickup_date: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      message: 'Return order created successfully'
-    };
+    // Process response
+    const data = response.data;
     
-    return mockResponse;
+    // Check for success
+    if (data.success || data.return_waybill) {
+      return {
+        success: true,
+        original_waybill: returnData.waybill,
+        return_waybill: data.return_waybill,
+        status: data.status || 'Return Initiated',
+        pickup_date: data.pickup_date || new Date().toISOString().split('T')[0],
+        message: data.message || 'Return order created successfully'
+      };
+    } else {
+      throw new Error(data.error || data.message || 'Failed to create return order');
+    }
   } catch (error) {
-    console.error('[MOCK] Error creating return:', error.message);
-    throw error;
+    handle_api_error(error, 'return order creation');
   }
 };
 /**
- * Mock function to verify address with Delhivery
+ * Verify address with Delhivery
  * @param {Object} addressData - Address details to verify
- * @returns {Promise<Object>} - Mock address verification details
+ * @returns {Promise<Object>} - Address verification details
  */
 const verify_address = async (addressData) => {
   try {
-    console.log(`[MOCK] Verifying address for pincode: ${addressData.zipcode}`);
+    console.log(`Verifying address for pincode: ${addressData.zipcode}`);
     
-    // First check if the pincode is serviceable using our mock function
+    // Check if the pincode is serviceable
     const serviceability = await check_serviceability(addressData.zipcode);
     
     // Format address for verification
@@ -280,26 +416,127 @@ const verify_address = async (addressData) => {
       address: addressData.address,
       city: addressData.city,
       state: addressData.state,
-      country: addressData.country,
+      country: addressData.country || 'India',
       pin: addressData.zipcode,
       landmark: addressData.landmark || ''
     };
     
-    // Create mock address verification response
-    // For demo purposes, we'll make all addresses valid
-    const addressVerification = {
-      is_verified: true,
-      message: 'Address verified successfully',
-      serviceability: serviceability.delivery_codes[addressData.zipcode],
+    // Check if pincode is serviceable
+    if (!serviceability.success || !serviceability.delivery_codes[addressData.zipcode]) {
+      return {
+        is_verified: false,
+        message: 'Pincode not serviceable',
+        serviceability: null,
+        formatted_address: formattedAddress
+      };
+    }
+    
+    const pincodeData = serviceability.delivery_codes[addressData.zipcode];
+    
+    return {
+      is_verified: pincodeData.is_serviceable,
+      message: pincodeData.is_serviceable ? 'Address verified successfully' : 'Address verification failed',
+      serviceability: pincodeData,
       formatted_address: formattedAddress,
-      estimated_delivery_days: '3-5',
-      is_cash_on_delivery_available: true
+      estimated_delivery_days: pincodeData.expected_delivery_days || '3-5',
+      is_cash_on_delivery_available: pincodeData.cod === 'Y'
+    };
+  } catch (error) {
+    handle_api_error(error, 'address verification');
+  }
+};
+
+/**
+ * Generate shipping label PDF
+ * @param {string} waybill - Waybill number
+ * @returns {Promise<Object>} - Label generation details with PDF URL
+ */
+const generate_label = async (waybill) => {
+  try {
+    console.log(`Generating shipping label for waybill: ${waybill}`);
+    
+    // Prepare request parameters
+    const params = {
+      token: DELHIVERY_AUTH.API_KEY,
+      waybill: waybill
     };
     
-    return addressVerification;
+    // Make API request
+    const response = await axios.get(DELHIVERY_APIS.GENERATE_LABEL, {
+      params,
+      headers: create_headers(),
+      responseType: 'json' // The API returns JSON with a URL to the PDF
+    });
+    
+    // Process response
+    const data = response.data;
+    
+    // Check for success
+    if (data.success && data.label_url) {
+      return {
+        success: true,
+        waybill: waybill,
+        label_url: data.label_url,
+        label_created_at: new Date().toISOString(),
+        message: 'Shipping label generated successfully'
+      };
+    } else {
+      throw new Error(data.error || data.message || 'Failed to generate shipping label');
+    }
   } catch (error) {
-    console.error('[MOCK] Error verifying address:', error.message);
-    throw error;
+    handle_api_error(error, 'shipping label generation');
+  }
+};
+
+/**
+ * Create pickup request
+ * @param {Object} pickupData - Pickup request details
+ * @returns {Promise<Object>} - Pickup request details
+ */
+const create_pickup = async (pickupData) => {
+  try {
+    console.log(`Creating pickup request for waybills: ${pickupData.waybills.join(', ')}`);
+    
+    // Format the pickup data according to Delhivery API requirements
+    const requestData = {
+      pickup_time: pickupData.pickup_time || '14:00-18:00',
+      pickup_date: pickupData.pickup_date,
+      pickup_location: DELHIVERY_WAREHOUSE.NAME,
+      expected_package_count: pickupData.waybills.length.toString(),
+      waybills: pickupData.waybills.join(','),
+      address: DELHIVERY_WAREHOUSE.ADDRESS,
+      phone: DELHIVERY_WAREHOUSE.PHONE,
+      city: DELHIVERY_WAREHOUSE.CITY,
+      pin: DELHIVERY_WAREHOUSE.PIN,
+      name: DELHIVERY_WAREHOUSE.NAME
+    };
+    
+    // Make API request
+    const response = await axios.post(
+      DELHIVERY_APIS.CREATE_PICKUP,
+      requestData,
+      { headers: create_headers() }
+    );
+    
+    // Process response
+    const data = response.data;
+    
+    // Check for success
+    if (data.success || data.pickup_id) {
+      return {
+        success: true,
+        pickup_id: data.pickup_id,
+        waybills: pickupData.waybills,
+        pickup_date: pickupData.pickup_date,
+        pickup_time: pickupData.pickup_time || '14:00-18:00',
+        status: data.status || 'Pickup Scheduled',
+        message: data.message || 'Pickup request created successfully'
+      };
+    } else {
+      throw new Error(data.error || data.message || 'Failed to create pickup request');
+    }
+  } catch (error) {
+    handle_api_error(error, 'pickup request creation');
   }
 };
 
@@ -310,5 +547,7 @@ module.exports = {
   cancel_order,
   generate_waybill,
   create_return,
-  verify_address
+  verify_address,
+  generate_label,
+  create_pickup
 };

@@ -32,6 +32,9 @@ const ENDPOINTS = {
   GENERATE_WAYBILL: '/waybill/api/fetch/json/',
   WAYBILL_STATUS: '/api/p/packing_slip',
   
+  // Label Management
+  GENERATE_LABEL: '/api/p/packing_slip',
+  
   // Pickup Management
   REQUEST_PICKUP: '/fm/request/new/',
   CANCEL_PICKUP: '/fm/request/cancel/',
