@@ -16,7 +16,10 @@ const async_handler = require('../../../middleware/async');
 exports.handle_delhivery_webhook = async_handler(async (req, res) => {
   // Initialize webhook log variable outside try block for access in catch block
   let webhook_log;
-  
+  return res.status(200).json({
+    success: true,
+    message: 'Webhook received successfully'
+  });
   try {
     // Log the incoming webhook data
     console.log('Received Delhivery webhook:', JSON.stringify(req.body));
