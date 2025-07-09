@@ -23,8 +23,7 @@ const check_eligibility = async_handler(async (req, res) => {
   // Find orders that have been delivered to the user
   const delivered_orders = await Order.find({
     user: user_id,
-    status: 'delivered',
-    'payment.status': 'completed'
+    status: 'delivered'
   }).populate({
     path: 'items.product',
     select: 'supports_weight_loss_tracking enable_diet_reminders name duration_days'
