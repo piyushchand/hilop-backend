@@ -30,6 +30,8 @@ const help_support_routes = require('./help_support/help_support.route');
 const eligibility_routes = require('./eligibility/eligibility.route');
 const treatment_plan_routes = require('./treatment_plan/treatment_plan.route');
 const company_routes = require('./company/company.route');
+const webhook_routes = require('./webhook/webhook.route');
+const shipping_routes = require('./shipping/shipping.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -56,6 +58,8 @@ router.use('/plans', plan_routes);
 router.use('/help-support', help_support_routes);
 router.use('/eligibility', eligibility_routes);
 router.use('/treatment-plans', treatment_plan_routes);
+router.use('/webhook', webhook_routes);
+router.use('/shipping', shipping_routes);
 
 // Health check route
 router.get('/health', (req, res) => {

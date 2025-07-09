@@ -438,14 +438,13 @@ const verify_address = async (addressData) => {
       message: pincodeData.is_serviceable ? 'Address verified successfully' : 'Address verification failed',
       serviceability: pincodeData,
       formatted_address: formattedAddress,
-      estimated_delivery_days: pincodeData.expected_delivery_days || '3-5',
       is_cash_on_delivery_available: pincodeData.cod === 'Y'
     };
-  } catch (error) {
-    handle_api_error(error, 'address verification');
+  }(error, 'address verification');
   }
 };
-
+ catch (error) {
+    handle_api_error
 /**
  * Generate shipping label PDF
  * @param {string} waybill - Waybill number
