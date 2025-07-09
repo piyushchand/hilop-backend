@@ -10,8 +10,11 @@ const { verify_delhivery_webhook } = require('../../../middleware/webhook_auth')
 
 // Middleware for webhook validation
 const validate_delhivery_webhook = [
-  body('waybill').notEmpty().withMessage('Waybill is required'),
-  body('status_code').notEmpty().withMessage('Status code is required')
+  body('Shipment').notEmpty().withMessage('Shipment data is required'),
+  body('Shipment.AWB').notEmpty().withMessage('Waybill (AWB) is required'),
+  body('Shipment.Status').notEmpty().withMessage('Status information is required'),
+  body('Shipment.Status.Status').notEmpty().withMessage('Status is required'),
+  body('Shipment.Status.StatusType').notEmpty().withMessage('Status type is required')
 ];
 
 /**

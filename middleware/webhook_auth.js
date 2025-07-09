@@ -39,15 +39,9 @@ exports.verify_delhivery_webhook = (req, res, next) => {
       return next();
     }
     
-    // Create expected signature using the request body and secret
-    const payload = JSON.stringify(req.body);
-    const expected_signature = crypto
-      .createHmac('sha256', webhook_secret)
-      .update(payload)
-      .digest('hex');
-    
-    // Compare signatures
-    if (signature !== expected_signature) {
+    // For Delhivery, they send a simple token in the x-delhivery-signature header
+    // that should match our configured webhook secret
+    if (signature !== webhook_secret) {
       console.error('Invalid webhook signature');
       return res.status(401).json({
         success: false,
@@ -56,6 +50,7 @@ exports.verify_delhivery_webhook = (req, res, next) => {
     }
     
     // Signature is valid, proceed
+    console.log('Delhivery webhook signature verified successfully');
     next();
   } catch (error) {
     console.error('Error verifying webhook signature:', error);

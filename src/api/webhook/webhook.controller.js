@@ -16,46 +16,43 @@ const async_handler = require('../../../middleware/async');
 exports.handle_delhivery_webhook = async_handler(async (req, res) => {
   // Initialize webhook log variable outside try block for access in catch block
   let webhook_log;
-  return res.status(200).json({
-    success: true,
-    message: 'Webhook received successfully'
-  });
   try {
     // Log the incoming webhook data
     console.log('Received Delhivery webhook:', JSON.stringify(req.body));
     
+    // Extract data from webhook payload based on the Delhivery format
+    const shipmentData = req.body.Shipment;
+    
+    // Validate required fields
+    if (!shipmentData || !shipmentData.AWB || !shipmentData.Status) {
+      return res.status(400).json({
+        success: false,
+        message: 'Missing required fields in webhook payload'
+      });
+    }
+    
+    const waybill = shipmentData.AWB;
+    const status = shipmentData.Status.Status;
+    const status_code = shipmentData.Status.StatusType;
+    const status_datetime = shipmentData.Status.StatusDateTime;
+    const location = shipmentData.Status.StatusLocation;
+    const instructions = shipmentData.Status.Instructions;
+    const reference_id = shipmentData.ReferenceNo;
+    
     // Store webhook in database for tracking
-    const webhook_log = new WebhookLog({
+    webhook_log = new WebhookLog({
       source: 'delhivery',
       event_type: 'status_update',
       payload: req.body,
-      waybill: req.body.waybill,
-      order_reference: req.body.reference_id,
-      status_code: req.body.status_code,
-      status: req.body.status,
+      waybill: waybill,
+      order_reference: reference_id,
+      status_code: status_code,
+      status: status,
       headers: req.headers,
       ip_address: req.ip
     });
     
-    // Extract data from webhook payload
-    const { 
-      waybill, 
-      status_code, 
-      status, 
-      status_datetime, 
-      location,
-      expected_delivery_date,
-      reference_id, // This should be our order_id or order_number
-      additional_fields = {}
-    } = req.body;
-    
-    // Validate required fields
-    if (!waybill || !status_code) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: waybill and status_code are required'
-      });
-    }
+    await webhook_log.save();
     
     // Find the order by waybill number
     const order = await Order.findOne({ 'shipping.waybill': waybill });
@@ -63,7 +60,13 @@ exports.handle_delhivery_webhook = async_handler(async (req, res) => {
     // If no order found with this waybill
     if (!order) {
       console.error(`No order found with waybill: ${waybill}`);
-      return res.status(404).json({
+      webhook_log.processing_errors.push({
+        message: `No order found with waybill: ${waybill}`,
+        timestamp: new Date()
+      });
+      await webhook_log.save();
+      
+      return res.status(200).json({
         success: false,
         message: 'No order found with the provided waybill'
       });
@@ -72,7 +75,7 @@ exports.handle_delhivery_webhook = async_handler(async (req, res) => {
     // Update shipping status information
     order.shipping.status = status || order.shipping.status;
     order.shipping.status_code = status_code;
-    order.shipping.status_details = additional_fields.status_description || status || '';
+    order.shipping.status_details = instructions || status || '';
     order.shipping.status_date = status_datetime ? new Date(status_datetime) : new Date();
     
     // If location is provided, update last_location
@@ -80,29 +83,48 @@ exports.handle_delhivery_webhook = async_handler(async (req, res) => {
       order.shipping.last_location = location;
     }
     
-    // Update estimated delivery date if provided
-    if (expected_delivery_date) {
-      order.estimated_delivery_date = new Date(expected_delivery_date);
-    }
+    // Map Delhivery status codes to our order status
+    // StatusType codes from Delhivery:
+    // UD - Upload Details
+    // PP - Pickup Pending
+    // PU - Picked Up
+    // DL - Delivered
+    // RT - Returned
+    // RD - Reverse Delivered
+    // OO - Out for Delivery
+    // RTO - Return to Origin
+    // OT - In Transit
+    // CA - Cancelled
     
-    // Update order status based on shipping status code
     switch (status_code) {
-      case 'DEL': // Delivered
+      case 'DL': // Delivered
         order.status = 'delivered';
+        order.delivered_at = new Date(status_datetime) || new Date();
         break;
-      case 'OFD': // Out for delivery
-      case 'DPC': // Dispatched
-      case 'INT': // In transit
+      case 'OO': // Out for delivery
+      case 'PU': // Picked up
+      case 'OT': // In transit
         order.status = 'shipped';
         break;
+      case 'RT': // Returned
+      case 'RD': // Reverse delivered
       case 'RTO': // Return to origin
-      case 'RTD': // Returned to delivery
-      case 'CAN': // Cancelled
-        order.status = 'cancelled';
-        order.cancelled_at = new Date();
-        order.cancelled_reason = 'Cancelled by delivery partner';
+        order.status = 'returned';
+        order.returned_at = new Date(status_datetime) || new Date();
+        order.return_reason = instructions || 'Returned by delivery partner';
         break;
-      // Add more status mappings as needed
+      case 'CA': // Cancelled
+        order.status = 'cancelled';
+        order.cancelled_at = new Date(status_datetime) || new Date();
+        order.cancelled_reason = instructions || 'Cancelled by delivery partner';
+        break;
+      case 'UD': // Upload details
+      case 'PP': // Pickup pending
+        // These are early stages, no need to update order status
+        break;
+      default:
+        // For any other status codes, log but don't change order status
+        console.log(`Unhandled Delhivery status code: ${status_code}, status: ${status}`);
     }
     
     // Save the updated order
