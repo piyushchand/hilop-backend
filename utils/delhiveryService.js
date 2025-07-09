@@ -440,11 +440,11 @@ const verify_address = async (addressData) => {
       formatted_address: formattedAddress,
       is_cash_on_delivery_available: pincodeData.cod === 'Y'
     };
-  }(error, 'address verification');
+  } catch (error) {
+    handle_api_error(error, 'address verification');
   }
 };
- catch (error) {
-    handle_api_error
+
 /**
  * Generate shipping label PDF
  * @param {string} waybill - Waybill number
