@@ -90,6 +90,31 @@ const payment_schema = new mongoose.Schema(
       default: 0,
       min: 0
     },
+    plan: {
+      _id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Plan'
+      },
+      name: {
+        type: String,
+        trim: true
+      },
+      months: {
+        type: Number
+      },
+      discount: {
+        type: Number
+      },
+      discount_type: {
+        type: String,
+        enum: ['percentage', 'fixed']
+      }
+    },
+    plan_discount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
     payment_response: {
       type: Object
     }

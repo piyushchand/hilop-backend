@@ -204,7 +204,13 @@ exports.create_order = asyncHandler(async (req, res, next) => {
     
     // Add plan details if present
     if (cart.selected_plan) {
-      payment.plan = cart.selected_plan._id;
+      payment.plan = {
+        _id: cart.selected_plan._id,
+        name: cart.selected_plan.name,
+        months: cart.selected_plan.months,
+        discount: cart.selected_plan.discount,
+        discount_type: cart.selected_plan.discount_type
+      };
       payment.plan_discount = final_plan_discount;
     }
 
@@ -400,7 +406,8 @@ const process_successful_payment = async (payment) => {
   try {
     // Populate cart items with product details
     const cart = await Cart.findOne({ user: payment.user })
-      .populate('items.product');
+      .populate('items.product')
+      .populate('selected_plan');
 
     // Validate cart and payment objects
     if (!cart || !cart.items || cart.items.length === 0) {
@@ -434,6 +441,8 @@ const process_successful_payment = async (payment) => {
       coins_used: payment.coins_used || 0,
       coupon: payment.coupon,
       coupon_discount: payment.coupon_discount || 0,
+      plan: cart.selected_plan || null,
+      plan_discount: payment.plan_discount || 0,
       notes: payment.notes ? payment.notes.notes : ''
     };
 

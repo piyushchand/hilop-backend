@@ -181,6 +181,31 @@ const OrderSchema = new mongoose.Schema({
   coupon: {
     type: OrderCouponSchema
   },
+  plan: {
+    _id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Plan'
+    },
+    name: {
+      type: String,
+      trim: true
+    },
+    months: {
+      type: Number
+    },
+    discount: {
+      type: Number
+    },
+    discount_type: {
+      type: String,
+      enum: ['percentage', 'fixed']
+    }
+  },
+  plan_discount: {
+    type: Number,
+    default: 0,
+    min: [0, 'Plan discount cannot be negative']
+  },
   total: {
     type: Number,
     required: [true, 'Total is required'],

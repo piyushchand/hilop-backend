@@ -197,7 +197,7 @@ exports.get_orders = async_handler(async (req, res) => {
   
   // Get orders with pagination
   const orders = await Order.find(query_obj)
-    .select('order_number items.name items.price items.quantity items.image total status payment.status createdAt')
+    .select('order_number items.name items.price items.quantity items.image total subtotal hilop_coins_discount coupon_discount plan_discount plan status payment.status createdAt')
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit);

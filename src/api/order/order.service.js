@@ -42,6 +42,8 @@ exports.process_order = async (params) => {
     coins_used = 0, 
     coupon = null, 
     coupon_discount = 0, 
+    plan = null,
+    plan_discount = 0,
     notes = '',
     session = null
   } = params;
@@ -101,6 +103,11 @@ exports.process_order = async (params) => {
     if (coupon && coupon.code) {
       total -= coupon_discount;
     }
+    
+    // Apply plan discount if available
+    if (plan_discount > 0) {
+      total -= plan_discount;
+    }
 
     // Generate a unique order number
     const date = new Date();
@@ -135,6 +142,7 @@ exports.process_order = async (params) => {
       hilop_coins_discount,
       coin_discount_percentage,
       coupon_discount,
+      plan_discount,
       total,
       notes
     };
@@ -144,6 +152,17 @@ exports.process_order = async (params) => {
         typeof coupon.discount_value === 'number' && 
         typeof coupon.discount_amount === 'number') {
       orderData.coupon = coupon;
+    }
+    
+    // Add plan information if available
+    if (plan) {
+      orderData.plan = {
+        _id: plan._id,
+        name: plan.name,
+        months: plan.months,
+        discount: plan.discount,
+        discount_type: plan.discount_type
+      };
     }
     
     const order = new Order(orderData);
