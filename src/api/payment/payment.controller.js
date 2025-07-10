@@ -23,74 +23,153 @@ exports.create_order = asyncHandler(async (req, res, next) => {
   const user_id = req.user.id;
   const { shipping_address_id } = req.body;
 
-  // Get user's cart
-  const cart = await Cart.findOne({ user: user_id }).populate('items.product');
+  // Get user's cart with populated products
+  const cart = await Cart.findOne({ user: user_id })
+    .populate('items.product')
+    .populate('selected_plan');
   
   if (!cart || cart.items.length === 0) {
     return next(new ErrorResponse('Your cart is empty', 400));
   }
-
-  // First calculate total amount in rupees
-  let total_amount_rupees = 0;
+  
+  // Get user for coin information
+  const user = await User.findById(user_id).select('hilop_coins');
+  
+  // Calculate subtotal from cart items
+  let subtotal = 0;
   const cart_items = [];
-
+  
   for (const item of cart.items) {
-    if (!item.product) {
-      return next(new ErrorResponse('One of the products in your cart is no longer available', 400));
+    if (!item.product || !item.product.is_active) {
+      continue;
     }
-
-    const price = item.product.price.final_price || item.product.price.base_price;
-    total_amount_rupees += price * item.quantity;
+    
+    const unit_price = item.product.price.final_price || item.product.price.base_price;
+    const item_total = unit_price * item.quantity;
+    subtotal += item_total;
     
     cart_items.push({
       product: item.product._id,
       quantity: item.quantity,
-      price: price
+      price: unit_price,
+      item_total: item_total
     });
   }
-
-  // Apply coin discount if enabled (in rupees)
+  
+  // Calculate plan discount if a plan is selected
+  let plan_discount = 0;
+  if (cart.selected_plan && cart.selected_plan.discount > 0) {
+    // Calculate subtotal of only products that are eligible for plan discount (duration_days > 0)
+    const eligible_subtotal = cart.items.reduce((sum, item) => {
+      return item.product && item.product.duration_days > 0 ? 
+        sum + (item.product.price.final_price * item.quantity) : sum;
+    }, 0);
+    
+    if (eligible_subtotal > 0) {
+      if (cart.selected_plan.discount_type === 'percentage') {
+        plan_discount = eligible_subtotal * (cart.selected_plan.discount / 100);
+      } else {
+        plan_discount = Math.min(cart.selected_plan.discount, eligible_subtotal);
+      }
+      // Round to 2 decimal places
+      plan_discount = Math.round(plan_discount * 100) / 100;
+    }
+  }
+  
+  // Calculate coin discount
+  let coin_discount = 0;
   let coins_used = 0;
   if (cart.use_coins) {
-    const user = await User.findById(user_id);
-    // Each coin is worth ₹1
-    const max_usable_coins = Math.min(user.hilop_coins || 0, total_amount_rupees);
-    coins_used = max_usable_coins;
-    total_amount_rupees -= coins_used; // Subtract coins in rupees
+    const coin_discount_result = await coin_service.calculate_coin_discount(
+      user_id,
+      subtotal,
+      cart.use_coins
+    );
+    
+    coins_used = coin_discount_result.coins_used;
+    coin_discount = coin_discount_result.discount_amount;
   }
-
-  // Apply coupon discount if a coupon is applied to the cart
+  
+  // Calculate coupon discount
   let coupon_discount = 0;
   let coupon_code = null;
   if (cart.coupon) {
-    coupon_discount = cart.coupon.discount_amount;
     coupon_code = cart.coupon.code;
-    total_amount_rupees -= coupon_discount; // Subtract coupon discount in rupees
+    coupon_discount = cart.coupon.discount_amount || 0;
+    
+    // If discount_amount isn't stored, calculate it
+    if (!cart.coupon.discount_amount) {
+      if (cart.coupon.discount_type === 'percentage') {
+        coupon_discount = subtotal * (cart.coupon.discount_value / 100);
+      } else {
+        coupon_discount = cart.coupon.discount_value;
+      }
+      
+      // Round and cap the coupon discount
+      coupon_discount = Math.round(coupon_discount * 100) / 100;
+      coupon_discount = Math.min(coupon_discount, subtotal);
+    }
   }
+  
+  // Calculate total discount (sum of coin, coupon, and plan discounts)
+  const total_discount = coin_discount + coupon_discount + plan_discount;
+  
+  // Make sure total discount doesn't exceed the subtotal
+  const capped_total_discount = Math.min(total_discount, subtotal);
+  
+  // If total discount exceeds subtotal, proportionally adjust individual discounts
+  let final_coin_discount = coin_discount;
+  let final_coupon_discount = coupon_discount;
+  let final_plan_discount = plan_discount;
+  
+  if (total_discount > subtotal && total_discount > 0) {
+    // Distribute the capped discount proportionally
+    final_coin_discount = (coin_discount / total_discount) * capped_total_discount;
+    final_coupon_discount = (coupon_discount / total_discount) * capped_total_discount;
+    final_plan_discount = (plan_discount / total_discount) * capped_total_discount;
+    
+    // Round to 2 decimal places
+    final_coin_discount = Math.round(final_coin_discount * 100) / 100;
+    final_coupon_discount = Math.round(final_coupon_discount * 100) / 100;
+    final_plan_discount = Math.round(final_plan_discount * 100) / 100;
+  }
+  
+  // Calculate final total with all discounts
+  let total_amount_rupees = Math.max(0, subtotal - final_coin_discount - final_coupon_discount - final_plan_discount);
 
-  // Convert final amount from rupees to paise for Razorpay
   let total_amount_paise = Math.round(total_amount_rupees * 100);
   
-  // Ensure minimum amount (Razorpay requires at least ₹1 = 100 paise)
   if (total_amount_paise < 100) {
     total_amount_paise = 100;
   }
 
-  // Create a receipt ID
   const receipt_id = 'rcpt_' + crypto.randomBytes(10).toString('hex');
 
-  // Create order in Razorpay
+  // Prepare notes for Razorpay order
+  const notes = {
+    user_id: user_id.toString(),
+    shipping_address_id: shipping_address_id,
+    coins_used: coins_used.toString(),
+    subtotal: subtotal.toString()
+  };
+  
+  // Add coupon details to notes if present
+  if (coupon_code) {
+    notes.coupon_code = coupon_code;
+    notes.coupon_discount = final_coupon_discount.toString();
+  }
+  
+  // Add plan details to notes if present
+  if (cart.selected_plan) {
+    notes.plan_id = cart.selected_plan._id.toString();
+    notes.plan_discount = final_plan_discount.toString();
+  }
+  
   const order_options = {
-    amount: total_amount_paise, // Amount in paise (already rounded)
+    amount: total_amount_paise,
     currency: 'INR',
     receipt: receipt_id,
-    notes: {
-      user_id: user_id.toString(),
-      shipping_address_id: shipping_address_id,
-      coins_used: coins_used.toString(),
-      coupon_code: coupon_code,
-      coupon_discount: coupon_discount.toString()
-    }
+    notes: notes
   };
 
   try {
@@ -105,17 +184,29 @@ exports.create_order = asyncHandler(async (req, res, next) => {
     const payment = new Payment({
       user: user_id,
       order_id: razorpay_order.id,
-      amount: razorpay_order.amount / 100, // Convert paise to rupees for our DB
+      amount: razorpay_order.amount / 100,
       currency: razorpay_order.currency,
       receipt_id: receipt_id,
       notes: order_options.notes,
       items: cart_items,
       shipping_address: shipping_address_id,
+      subtotal: subtotal,
       coins_used: coins_used,
-      coupon: cart.coupon,
-      coupon_discount: coupon_discount,
+      coin_discount: final_coin_discount,
       status: 'created'
     });
+    
+    // Add coupon details if present
+    if (coupon_code) {
+      payment.coupon = coupon_code;
+      payment.coupon_discount = final_coupon_discount;
+    }
+    
+    // Add plan details if present
+    if (cart.selected_plan) {
+      payment.plan = cart.selected_plan._id;
+      payment.plan_discount = final_plan_discount;
+    }
 
     await payment.save();
 
