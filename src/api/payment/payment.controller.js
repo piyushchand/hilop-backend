@@ -198,7 +198,16 @@ exports.create_order = asyncHandler(async (req, res, next) => {
     
     // Add coupon details if present
     if (coupon_code) {
-      payment.coupon = coupon_code;
+      // Create proper coupon object structure to match schema
+      payment.coupon = {
+        code: coupon_code
+      };
+      // If we have more coupon details available, add them
+      if (cart.coupon) {
+        payment.coupon.discount_type = cart.coupon.discount_type;
+        payment.coupon.discount_value = cart.coupon.discount_value;
+        payment.coupon.discount_amount = cart.coupon.discount_amount;
+      }
       payment.coupon_discount = final_coupon_discount;
     }
     
