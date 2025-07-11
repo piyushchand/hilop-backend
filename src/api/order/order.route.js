@@ -21,6 +21,7 @@ router.get('/', protect, order_controller.get_orders);
 // Admin routes (protected and require admin role)
 router.get('/admin', protect, authorize('admin'), order_controller.admin_get_orders);
 router.get('/admin/:id', protect, authorize('admin'), order_controller.admin_get_order);
+router.delete('/admin/:id', protect, authorize('admin'), order_controller.admin_delete_order);
 
 // Order-specific routes with ID parameter
 router.get('/:id', protect, order_controller.get_order);

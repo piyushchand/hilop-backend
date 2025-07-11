@@ -748,6 +748,65 @@ exports.admin_get_order = async_handler(async (req, res) => {
 });
 
 /**
+ * @desc    Delete an order (Admin only)
+ * @route   DELETE /api/v1/orders/admin/:id
+ * @access  Private/Admin
+ */
+exports.admin_delete_order = async_handler(async (req, res) => {
+  const order_id = req.params.id;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  // Start a transaction
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    // Find the order
+    const order = await Order.findById(order_id);
+    
+    if (!order) {
+      await session.abortTransaction();
+      session.endSession();
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found'
+      });
+    }
+    
+    // Delete the order
+    await Order.findByIdAndDelete(order_id, { session });
+
+    await session.commitTransaction();
+    session.endSession();
+
+    res.status(200).json({
+      success: true,
+      message: 'Order deleted successfully'
+    });
+  } catch (error) {
+    // Check if the session is still active before attempting to abort
+    if (session.inTransaction()) {
+      await session.abortTransaction();
+    }
+    session.endSession();
+    
+    console.error('Order deletion error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error deleting order',
+      error: error.message
+    });
+  }
+});
+
+/**
  * @desc    Download order invoice
  * @route   GET /api/v1/orders/:id/invoice
  * @access  Private
@@ -780,6 +839,7 @@ exports.download_invoice = async_handler(async (req, res) => {
     }
 
     // Check if the order belongs to the user or if the user is an admin
+    // Admin users can download any invoice
     if (order.user._id.toString() !== user_id && !req.user.is_admin) {
       return res.status(403).json({
         success: false,
