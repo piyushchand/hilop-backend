@@ -123,24 +123,22 @@ const create_order = async (orderData) => {
     // Format the shipment data according to Delhivery API requirements
     const shipment = {
       client: DELHIVERY_AUTH.CLIENT_NAME,
-      name: orderData.shipping_address.name,
-      add: orderData.shipping_address.address,
-      pin: orderData.shipping_address.zipcode,
-      city: orderData.shipping_address.city,
-      state: orderData.shipping_address.state,
-      country: orderData.shipping_address.country,
-      phone: orderData.shipping_address.phone_number,
+      name: orderData.name,
+      add: orderData.address,
+      pin: orderData.pin,
+      city: orderData.city,
+      state: orderData.state,
+      country: orderData.country,
+      phone: orderData.phone || orderData.phone_number,
       order: orderData.order_id,
       payment_mode: orderData.payment_method === 'COD' ? 'COD' : 'Prepaid',
-      cod_amount: orderData.payment_method === 'COD' ? orderData.total_amount.toString() : '0',
+      cod_amount: orderData.cod_amount || (orderData.payment_method === 'COD' ? orderData.total_amount.toString() : '0'),
       total_amount: orderData.total_amount.toString(),
-      shipment_length: orderData.shipment_length || '10',
-      shipment_width: orderData.shipment_width || '10',
-      shipment_height: orderData.shipment_height || '10',
-      weight: orderData.weight || '0.5',
-      product_quantity: orderData.items?.length?.toString() || '1',
+      shipment_length: orderData.shipment_dimensions?.length || orderData.shipment_length || '10',
+      shipment_width: orderData.shipment_dimensions?.breadth || orderData.shipment_width || '10',
+      shipment_height: orderData.shipment_dimensions?.height || orderData.shipment_height || '10',
+      weight: orderData.shipment_weight || orderData.weight || '0.5',
       waybill: orderData.waybill || '',  // If waybill is pre-generated
-      products_desc: orderData.items?.map(item => item.name).join(', ') || 'Health Products',
       return_pin: DELHIVERY_WAREHOUSE.RETURN_PIN,
       return_city: DELHIVERY_WAREHOUSE.CITY,
       return_state: DELHIVERY_WAREHOUSE.STATE,
@@ -150,20 +148,25 @@ const create_order = async (orderData) => {
       return_name: DELHIVERY_WAREHOUSE.NAME
     };
     
-    // Prepare the request data
-    const requestData = {
-      format: 'json',
-      data: JSON.stringify({
-        shipments: [shipment],
-        pickup_location: DELHIVERY_WAREHOUSE.NAME
-      })
+    const shipmentData = {
+      shipments: [shipment],
+      pickup_location: {
+        name: DELHIVERY_WAREHOUSE.NAME
+      }
     };
+    
+    const requestData = `format=json&data=${JSON.stringify(shipmentData, null, 2)}`;    
     
     // Make API request
     const response = await axios.post(
       DELHIVERY_APIS.CREATE_ORDER,
       requestData,
-      { headers: create_headers() }
+      { 
+        headers: {
+          ...create_headers(),
+          'Content-Type': 'application/json'
+        }
+      }
     );
     
     // Process response

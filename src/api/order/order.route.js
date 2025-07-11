@@ -17,12 +17,16 @@ const delhivery_webhook_auth = require('../../../middleware/delhivery_webhook_au
 // User routes (protected)
 router.post('/', protect, create_order_validation, order_controller.create_order);
 router.get('/', protect, order_controller.get_orders);
+
+// Admin routes (protected and require admin role)
+router.get('/admin', protect, authorize('admin'), order_controller.admin_get_orders);
+router.get('/admin/:id', protect, authorize('admin'), order_controller.admin_get_order);
+
+// Order-specific routes with ID parameter
 router.get('/:id', protect, order_controller.get_order);
 router.get('/:id/track', protect, order_controller.track_order_shipping);
 router.get('/:id/invoice', protect, order_controller.download_invoice);
 router.put('/:id/cancel', protect, cancel_order_validation, order_controller.cancel_order);
-
-// Admin routes (protected and require admin role)
 router.put('/:id/status', protect, authorize('admin'), update_order_status_validation, order_controller.update_order_status);
 
 // Webhook route - secured by Delhivery authentication middleware

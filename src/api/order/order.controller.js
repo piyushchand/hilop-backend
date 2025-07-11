@@ -527,6 +527,227 @@ exports.track_order_shipping = async_handler(async (req, res) => {
 });
 
 /**
+ * @desc    Get all orders (Admin only)
+ * @route   GET /api/v1/admin/orders
+ * @access  Private/Admin
+ */
+exports.admin_get_orders = async_handler(async (req, res) => {
+  // Pagination
+  const page = parseInt(req.query.page, 10) || 1;
+  const limit = parseInt(req.query.limit, 10) || 10;
+  const skip = (page - 1) * limit;
+  
+  // Build match stage for aggregation pipeline
+  const match_stage = {};
+  
+  // Filter by status if provided
+  if (req.query.status) {
+    match_stage.status = req.query.status;
+  }
+  
+  // Filter by payment status if provided
+  if (req.query.payment_status) {
+    match_stage['payment.status'] = req.query.payment_status;
+  }
+  
+  // Filter by date range if provided
+  if (req.query.start_date || req.query.end_date) {
+    match_stage.createdAt = {};
+    
+    if (req.query.start_date) {
+      // Convert start_date string to Date object
+      const start_date = new Date(req.query.start_date);
+      match_stage.createdAt.$gte = start_date;
+    }
+    
+    if (req.query.end_date) {
+      // Convert end_date string to Date object
+      const end_date = new Date(req.query.end_date);
+      match_stage.createdAt.$lte = end_date;
+    }
+  }
+  
+  // Create pipeline stages
+  const pipeline = [
+    // Lookup user information
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'user',
+        foreignField: '_id',
+        as: 'user_info'
+      }
+    },
+    // Unwind the user_info array (converts it from array to object)
+    {
+      $unwind: {
+        path: '$user_info',
+        preserveNullAndEmptyArrays: true
+      }
+    }
+  ];
+  
+  // Filter by customer name if provided
+  if (req.query.customer_name) {
+    const customerNameQuery = req.query.customer_name.trim();
+    pipeline.push({
+      $match: {
+        'user_info.name': { $regex: customerNameQuery, $options: 'i' }
+      }
+    });
+  }
+  
+  // Filter by customer mobile number if provided
+  if (req.query.customer_mobile) {
+    const customerMobileQuery = req.query.customer_mobile.trim();
+    pipeline.push({
+      $match: {
+        'user_info.mobile_number': { $regex: customerMobileQuery, $options: 'i' }
+      }
+    });
+  }
+  
+  // Add search conditions if search query is provided
+  if (req.query.search) {
+    const search_query = req.query.search.trim();
+    
+    // Add search match stage after user lookup
+    pipeline.push({
+      $match: {
+        $or: [
+          // Search by order number
+          { order_number: { $regex: search_query, $options: 'i' } },
+          // Search by product name
+          { 'items.name': { $regex: search_query, $options: 'i' } },
+          // Search by customer name
+          { 'user_info.name': { $regex: search_query, $options: 'i' } },
+          // Search by customer email
+          { 'user_info.email': { $regex: search_query, $options: 'i' } }
+        ]
+      }
+    });
+  }
+  
+  // Add the initial match stage (for filters) to the beginning of the pipeline
+  if (Object.keys(match_stage).length > 0) {
+    pipeline.unshift({ $match: match_stage });
+  }
+  
+  // Add count stage to get total documents for pagination
+  const countPipeline = [...pipeline];
+  countPipeline.push({ $count: 'total' });
+  
+  // Execute count pipeline
+  const countResult = await Order.aggregate(countPipeline);
+  const total = countResult.length > 0 ? countResult[0].total : 0;
+  
+  // Handle sorting
+  const sortStage = {};
+  if (req.query.sort_field) {
+    // Default sort order is ascending (1)
+    const sortOrder = req.query.sort_order === 'desc' ? -1 : 1;
+    
+    // Handle special case for nested fields
+    if (req.query.sort_field === 'user.name') {
+      sortStage['user_info.name'] = sortOrder;
+    } else if (req.query.sort_field === 'payment.status') {
+      sortStage['payment.status'] = sortOrder;
+    } else {
+      sortStage[req.query.sort_field] = sortOrder;
+    }
+  } else {
+    // Default sort by creation date (newest first)
+    sortStage.createdAt = -1;
+  }
+  
+  // Add pagination and projection stages to the main pipeline
+  pipeline.push(
+    // Sort based on sort parameters
+    { $sort: sortStage },
+    // Skip for pagination
+    { $skip: skip },
+    // Limit results
+    { $limit: limit },
+    // Project only needed fields
+    {
+      $project: {
+        _id: 1,
+        order_number: 1,
+        items: 1,
+        total: 1,
+        status: 1,
+        payment: 1,
+        createdAt: 1,
+        user: {
+          _id: '$user_info._id',
+          name: '$user_info.name',
+          email: '$user_info.email',
+          mobile_number: '$user_info.mobile_number'
+        }
+      }
+    }
+  );
+  
+  // Execute main pipeline
+  const orders = await Order.aggregate(pipeline);
+  
+  // Calculate pagination info
+  const total_pages = Math.ceil(total / limit);
+  const has_next_page = page < total_pages;
+  const has_prev_page = page > 1;
+  
+  res.status(200).json({
+    success: true,
+    count: orders.length,
+    pagination: {
+      total,
+      total_pages,
+      current_page: page,
+      has_next_page,
+      has_prev_page,
+      limit
+    },
+    data: orders
+  });
+});
+
+/**
+ * @desc    Get a single order by ID (Admin only)
+ * @route   GET /api/v1/admin/orders/:id
+ * @access  Private/Admin
+ */
+exports.admin_get_order = async_handler(async (req, res) => {
+  const order_id = req.params.id;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  // Find order with populated user information
+  const order = await Order.findById(order_id)
+    .populate({
+      path: 'user',
+      select: 'name email mobile_number'
+    });
+
+  if (!order) {
+    return res.status(404).json({
+      success: false,
+      message: 'Order not found'
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: order
+  });
+});
+
+/**
  * @desc    Download order invoice
  * @route   GET /api/v1/orders/:id/invoice
  * @access  Private

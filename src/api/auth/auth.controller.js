@@ -298,6 +298,7 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
       user: {
         id: user._id,
         name: user.name,
+        profile_image: user.profile_image,
         email: user.email,
         mobile_number: user.mobile_number,
         is_verified: user.is_verified,
