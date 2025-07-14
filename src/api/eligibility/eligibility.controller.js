@@ -108,17 +108,9 @@ const check_eligibility = async_handler(async (req, res) => {
     user: user_id,
     is_active: true
   }).populate('products.product');
-  
-  // Check if there are any dosages for today that can be checked in
-  has_active_dosages = !!(dosage_tracking && dosage_tracking.check_ins && 
-    dosage_tracking.check_ins.some(check_in => {
-      const check_in_date = new Date(check_in.date);
-      check_in_date.setHours(0, 0, 0, 0);
-      return check_in_date.getTime() === today.getTime();
-    }));
     
   // Check if any delivered order has a product from dosage_tracking.products array
-  if (has_active_dosages && dosage_tracking && dosage_tracking.products && dosage_tracking.products.length > 0) {
+  if (dosage_tracking && dosage_tracking.products && dosage_tracking.products.length > 0) {
     const orders = await Order.find({
       user: user_id,
       status: 'delivered'
@@ -134,11 +126,9 @@ const check_eligibility = async_handler(async (req, res) => {
       )
     );
     
-    // Update has_active_dosages based on matching products
-    has_active_dosages = has_active_dosages && has_matching_product;
+    has_active_dosages = has_matching_product;
   }
 
-  // Check for active treatment plans (not completed)
   const active_treatment_plan = await TreatmentPlan.findOne({
     user_id: user_id,
   });
