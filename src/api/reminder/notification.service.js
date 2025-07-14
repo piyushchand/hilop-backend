@@ -23,6 +23,25 @@ exports.send_medication_reminder = async (reminder, time_of_day) => {
       console.log(`No FCM token for user ${reminder.user} and reminder ${reminder._id}`);
       return null;
     }
+    
+    // Check if notification was recently sent (within the last 10 minutes)
+    // to prevent duplicate notifications
+    let last_notification_time = null;
+    if (time_of_day === 'morning' && reminder.morning_reminder) {
+      last_notification_time = reminder.morning_reminder.last_notification_sent;
+    } else if (time_of_day === 'afternoon' && reminder.afternoon_reminder) {
+      last_notification_time = reminder.afternoon_reminder.last_notification_sent;
+    } else if (time_of_day === 'night' && reminder.night_reminder) {
+      last_notification_time = reminder.night_reminder.last_notification_sent;
+    }
+    
+    if (last_notification_time) {
+      const ten_minutes_ago = new Date(new Date().getTime() - 10 * 60 * 1000);
+      if (new Date(last_notification_time) > ten_minutes_ago) {
+        console.log(`Skipping duplicate notification for reminder ${reminder._id} (${time_of_day}), last sent at ${last_notification_time}`);
+        return null;
+      }
+    }
 
     // Get product name in English
     let product_name = reminder.product_name;

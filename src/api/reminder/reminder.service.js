@@ -73,23 +73,26 @@ exports.create_reminders_from_order = async (order, user_id) => {
  * @returns {Promise<Array>} - Array of reminders that need notifications
  */
 exports.get_pending_reminders = async () => {
+  // Get current time in IST (UTC+5:30)
   const now = new Date();
+  const ist_offset = 5.5 * 60 * 60 * 1000; // 5 hours and 30 minutes in milliseconds
+  const ist_now = new Date(now.getTime() + ist_offset);
   
   // Create an array of times to check (current time and previous 4 minutes)
   // This ensures we don't miss reminders between cron job runs
   const times_to_check = [];
   
-  // Add current time
-  const current_hour = now.getHours();
-  const current_minute = now.getMinutes();
+  // Add current time in IST
+  const current_hour = ist_now.getUTCHours();
+  const current_minute = ist_now.getUTCMinutes();
   const current_time = `${current_hour.toString().padStart(2, '0')}:${current_minute.toString().padStart(2, '0')}`;
   times_to_check.push(current_time);
   
-  // Add previous 4 minutes
+  // Add previous 4 minutes in IST
   for (let i = 1; i <= 4; i++) {
-    const previous_time = new Date(now.getTime() - i * 60000); // Subtract i minutes in milliseconds
-    const prev_hour = previous_time.getHours();
-    const prev_minute = previous_time.getMinutes();
+    const previous_time = new Date(ist_now.getTime() - i * 60000); // Subtract i minutes in milliseconds
+    const prev_hour = previous_time.getUTCHours();
+    const prev_minute = previous_time.getUTCMinutes();
     const time_string = `${prev_hour.toString().padStart(2, '0')}:${prev_minute.toString().padStart(2, '0')}`;
     times_to_check.push(time_string);
   }

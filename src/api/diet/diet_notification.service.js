@@ -133,9 +133,11 @@ exports.check_diet_notification_schedule = async () => {
       return { sent: false, type: null };
     }
 
-    // Get current time in HH:MM format
+    // Get current time in IST (UTC+5:30) in HH:MM format
     const now = new Date();
-    const current_time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const ist_offset = 5.5 * 60 * 60 * 1000; // 5 hours and 30 minutes in milliseconds
+    const ist_now = new Date(now.getTime() + ist_offset);
+    const current_time = `${String(ist_now.getUTCHours()).padStart(2, '0')}:${String(ist_now.getUTCMinutes()).padStart(2, '0')}`;
 
     // Check each notification type
     const notification_types = ['morning', 'noon', 'night', 'final'];
