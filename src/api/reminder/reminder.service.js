@@ -105,6 +105,7 @@ exports.get_pending_reminders = async () => {
     .populate('user', 'name email');
   
   const pending_reminders = [];
+  const five_minutes_ago = new Date(now.getTime() - 5 * 60 * 1000); // 5 minutes ago
   
   // Check each reminder to see if it's time to send a notification
   for (const reminder of reminders) {
@@ -112,33 +113,60 @@ exports.get_pending_reminders = async () => {
     if (reminder.morning_reminder && 
         reminder.morning_reminder.enabled && 
         times_to_check.includes(reminder.morning_reminder.time)) {
-      pending_reminders.push({
-        reminder,
-        time_of_day: 'morning',
-        reminder_time: reminder.morning_reminder
-      });
+      
+      // Check if notification was already sent in the last 5 minutes
+      const should_send = !reminder.morning_reminder.last_notification_sent || 
+                          new Date(reminder.morning_reminder.last_notification_sent) < five_minutes_ago;
+      
+      if (should_send) {
+        pending_reminders.push({
+          reminder,
+          time_of_day: 'morning',
+          reminder_time: reminder.morning_reminder
+        });
+      } else {
+        console.log(`Skipping morning reminder ${reminder._id} as notification was already sent at ${reminder.morning_reminder.last_notification_sent}`);
+      }
     }
     
     // Check afternoon reminder
     if (reminder.afternoon_reminder && 
         reminder.afternoon_reminder.enabled && 
         times_to_check.includes(reminder.afternoon_reminder.time)) {
-      pending_reminders.push({
-        reminder,
-        time_of_day: 'afternoon',
-        reminder_time: reminder.afternoon_reminder
-      });
+      
+      // Check if notification was already sent in the last 5 minutes
+      const should_send = !reminder.afternoon_reminder.last_notification_sent || 
+                          new Date(reminder.afternoon_reminder.last_notification_sent) < five_minutes_ago;
+      
+      if (should_send) {
+        pending_reminders.push({
+          reminder,
+          time_of_day: 'afternoon',
+          reminder_time: reminder.afternoon_reminder
+        });
+      } else {
+        console.log(`Skipping afternoon reminder ${reminder._id} as notification was already sent at ${reminder.afternoon_reminder.last_notification_sent}`);
+      }
     }
     
     // Check night reminder
     if (reminder.night_reminder && 
         reminder.night_reminder.enabled && 
         times_to_check.includes(reminder.night_reminder.time)) {
-      pending_reminders.push({
-        reminder,
-        time_of_day: 'night',
-        reminder_time: reminder.night_reminder
-      });
+      
+      // Check if notification was already sent in the last 5 minutes
+      const should_send = !reminder.night_reminder.last_notification_sent || 
+                          new Date(reminder.night_reminder.last_notification_sent) < five_minutes_ago;
+      
+      if (should_send) {
+        pending_reminders.push({
+          reminder,
+          time_of_day: 'night',
+          reminder_time: reminder.night_reminder
+        });
+      } else {
+        console.log(`Skipping night reminder ${reminder._id} as notification was already sent at ${reminder.night_reminder.last_notification_sent}`);
+      }
     }
   }
   

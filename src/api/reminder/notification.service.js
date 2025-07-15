@@ -24,7 +24,7 @@ exports.send_medication_reminder = async (reminder, time_of_day) => {
       return null;
     }
     
-    // Check if notification was recently sent (within the last 10 minutes)
+    // Check if notification was recently sent (within the last 5 minutes)
     // to prevent duplicate notifications
     let last_notification_time = null;
     if (time_of_day === 'morning' && reminder.morning_reminder) {
@@ -36,8 +36,8 @@ exports.send_medication_reminder = async (reminder, time_of_day) => {
     }
     
     if (last_notification_time) {
-      const ten_minutes_ago = new Date(new Date().getTime() - 10 * 60 * 1000);
-      if (new Date(last_notification_time) > ten_minutes_ago) {
+      const five_minutes_ago = new Date(new Date().getTime() - 5 * 60 * 1000);
+      if (new Date(last_notification_time) > five_minutes_ago) {
         console.log(`Skipping duplicate notification for reminder ${reminder._id} (${time_of_day}), last sent at ${last_notification_time}`);
         return null;
       }
