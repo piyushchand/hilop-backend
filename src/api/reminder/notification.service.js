@@ -24,7 +24,7 @@ exports.send_medication_reminder = async (reminder, time_of_day) => {
       return null;
     }
     
-    // Check if notification was recently sent (within the last 5 minutes)
+    // Check if notification was already sent today (in IST timezone)
     // to prevent duplicate notifications
     let last_notification_time = null;
     if (time_of_day === 'morning' && reminder.morning_reminder) {
@@ -36,9 +36,21 @@ exports.send_medication_reminder = async (reminder, time_of_day) => {
     }
     
     if (last_notification_time) {
-      const five_minutes_ago = new Date(new Date().getTime() - 5 * 60 * 1000);
-      if (new Date(last_notification_time) > five_minutes_ago) {
-        console.log(`Skipping duplicate notification for reminder ${reminder._id} (${time_of_day}), last sent at ${last_notification_time}`);
+      // Get current time in IST (UTC+5:30)
+      const now = new Date();
+      const ist_offset = 5.5 * 60 * 60 * 1000; // 5 hours and 30 minutes in milliseconds
+      
+      // Get current date in IST (YYYY-MM-DD)
+      const today = new Date(now.getTime() + ist_offset);
+      today.setUTCHours(0, 0, 0, 0);
+      
+      // Convert last sent time to IST for comparison
+      const last_sent = new Date(last_notification_time);
+      const last_sent_ist = new Date(last_sent.getTime() + ist_offset);
+      
+      // Check if last notification was sent today
+      if (last_sent_ist.toDateString() === today.toDateString()) {
+        console.log(`Skipping duplicate notification for reminder ${reminder._id} (${time_of_day}), already sent today at ${last_notification_time}`);
         return null;
       }
     }

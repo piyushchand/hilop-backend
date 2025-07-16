@@ -78,26 +78,16 @@ exports.get_pending_reminders = async () => {
   const ist_offset = 5.5 * 60 * 60 * 1000; // 5 hours and 30 minutes in milliseconds
   const ist_now = new Date(now.getTime() + ist_offset);
   
-  // Create an array of times to check (current time and previous 4 minutes)
-  // This ensures we don't miss reminders between cron job runs
-  const times_to_check = [];
+  // Get current date in IST (YYYY-MM-DD)
+  const today = new Date(ist_now);
+  today.setUTCHours(0, 0, 0, 0);
   
-  // Add current time in IST
+  // Only check the current minute (more precise to avoid duplicates)
   const current_hour = ist_now.getUTCHours();
   const current_minute = ist_now.getUTCMinutes();
   const current_time = `${current_hour.toString().padStart(2, '0')}:${current_minute.toString().padStart(2, '0')}`;
-  times_to_check.push(current_time);
   
-  // Add previous 4 minutes in IST
-  for (let i = 1; i <= 4; i++) {
-    const previous_time = new Date(ist_now.getTime() - i * 60000); // Subtract i minutes in milliseconds
-    const prev_hour = previous_time.getUTCHours();
-    const prev_minute = previous_time.getUTCMinutes();
-    const time_string = `${prev_hour.toString().padStart(2, '0')}:${prev_minute.toString().padStart(2, '0')}`;
-    times_to_check.push(time_string);
-  }
-  
-  console.log(`Checking reminders for times: ${times_to_check.join(', ')}`);
+  console.log(`Checking reminders for time: ${current_time}`);
   
   // Get all active reminders
   const reminders = await Reminder.find({ is_active: true })
@@ -105,67 +95,87 @@ exports.get_pending_reminders = async () => {
     .populate('user', 'name email');
   
   const pending_reminders = [];
-  const five_minutes_ago = new Date(now.getTime() - 5 * 60 * 1000); // 5 minutes ago
   
   // Check each reminder to see if it's time to send a notification
   for (const reminder of reminders) {
     // Check morning reminder
     if (reminder.morning_reminder && 
         reminder.morning_reminder.enabled && 
-        times_to_check.includes(reminder.morning_reminder.time)) {
+        reminder.morning_reminder.time === current_time) {
       
-      // Check if notification was already sent in the last 5 minutes
-      const should_send = !reminder.morning_reminder.last_notification_sent || 
-                          new Date(reminder.morning_reminder.last_notification_sent) < five_minutes_ago;
+      // Check if notification was already sent today
+      let should_send = true;
+      if (reminder.morning_reminder.last_notification_sent) {
+        const last_sent = new Date(reminder.morning_reminder.last_notification_sent);
+        // Convert to IST for comparison
+        const last_sent_ist = new Date(last_sent.getTime() + ist_offset);
+        // Check if last sent was today
+        should_send = last_sent_ist.toDateString() !== today.toDateString();
+      }
       
       if (should_send) {
+        console.log(`Adding morning reminder ${reminder._id} for notification at ${current_time}`);
         pending_reminders.push({
           reminder,
           time_of_day: 'morning',
           reminder_time: reminder.morning_reminder
         });
       } else {
-        console.log(`Skipping morning reminder ${reminder._id} as notification was already sent at ${reminder.morning_reminder.last_notification_sent}`);
+        console.log(`Skipping morning reminder ${reminder._id} as notification was already sent today at ${reminder.morning_reminder.last_notification_sent}`);
       }
     }
     
     // Check afternoon reminder
     if (reminder.afternoon_reminder && 
         reminder.afternoon_reminder.enabled && 
-        times_to_check.includes(reminder.afternoon_reminder.time)) {
+        reminder.afternoon_reminder.time === current_time) {
       
-      // Check if notification was already sent in the last 5 minutes
-      const should_send = !reminder.afternoon_reminder.last_notification_sent || 
-                          new Date(reminder.afternoon_reminder.last_notification_sent) < five_minutes_ago;
+      // Check if notification was already sent today
+      let should_send = true;
+      if (reminder.afternoon_reminder.last_notification_sent) {
+        const last_sent = new Date(reminder.afternoon_reminder.last_notification_sent);
+        // Convert to IST for comparison
+        const last_sent_ist = new Date(last_sent.getTime() + ist_offset);
+        // Check if last sent was today
+        should_send = last_sent_ist.toDateString() !== today.toDateString();
+      }
       
       if (should_send) {
+        console.log(`Adding afternoon reminder ${reminder._id} for notification at ${current_time}`);
         pending_reminders.push({
           reminder,
           time_of_day: 'afternoon',
           reminder_time: reminder.afternoon_reminder
         });
       } else {
-        console.log(`Skipping afternoon reminder ${reminder._id} as notification was already sent at ${reminder.afternoon_reminder.last_notification_sent}`);
+        console.log(`Skipping afternoon reminder ${reminder._id} as notification was already sent today at ${reminder.afternoon_reminder.last_notification_sent}`);
       }
     }
     
     // Check night reminder
     if (reminder.night_reminder && 
         reminder.night_reminder.enabled && 
-        times_to_check.includes(reminder.night_reminder.time)) {
+        reminder.night_reminder.time === current_time) {
       
-      // Check if notification was already sent in the last 5 minutes
-      const should_send = !reminder.night_reminder.last_notification_sent || 
-                          new Date(reminder.night_reminder.last_notification_sent) < five_minutes_ago;
+      // Check if notification was already sent today
+      let should_send = true;
+      if (reminder.night_reminder.last_notification_sent) {
+        const last_sent = new Date(reminder.night_reminder.last_notification_sent);
+        // Convert to IST for comparison
+        const last_sent_ist = new Date(last_sent.getTime() + ist_offset);
+        // Check if last sent was today
+        should_send = last_sent_ist.toDateString() !== today.toDateString();
+      }
       
       if (should_send) {
+        console.log(`Adding night reminder ${reminder._id} for notification at ${current_time}`);
         pending_reminders.push({
           reminder,
           time_of_day: 'night',
           reminder_time: reminder.night_reminder
         });
       } else {
-        console.log(`Skipping night reminder ${reminder._id} as notification was already sent at ${reminder.night_reminder.last_notification_sent}`);
+        console.log(`Skipping night reminder ${reminder._id} as notification was already sent today at ${reminder.night_reminder.last_notification_sent}`);
       }
     }
   }
