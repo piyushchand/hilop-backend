@@ -4,6 +4,16 @@
  */
 const { body } = require('express-validator');
 
+// Helper function to skip validation for null/empty values
+const skipIfEmpty = (validation) => {
+  return (value, { req }) => {
+    if (value === null || value === '' || value === undefined) {
+      return true; // Skip validation for null/empty values
+    }
+    return validation(value, req);
+  };
+};
+
 /**
  * Validation rules for creating a coupon
  */
@@ -15,7 +25,7 @@ const create_coupon_validation = [
     .trim(),
   
   body('description')
-    .optional()
+    .optional({ nullable: true, checkFalsy: true })
     .isLength({ max: 200 }).withMessage('Description cannot be more than 200 characters')
     .trim(),
   
@@ -28,16 +38,31 @@ const create_coupon_validation = [
     .isFloat({ min: 0 }).withMessage('Discount value must be a positive number'),
   
   body('min_purchase')
-    .optional()
-    .isFloat({ min: 0 }).withMessage('Minimum purchase must be a positive number'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (isNaN(parseFloat(value)) || parseFloat(value) < 0) {
+        throw new Error('Minimum purchase must be a positive number');
+      }
+      return true;
+    })),
   
   body('max_discount')
-    .optional()
-    .isFloat({ min: 0 }).withMessage('Maximum discount must be a positive number'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (isNaN(parseFloat(value)) || parseFloat(value) < 0) {
+        throw new Error('Maximum discount must be a positive number');
+      }
+      return true;
+    })),
   
   body('start_date')
-    .optional()
-    .isISO8601().withMessage('Start date must be a valid date'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (isNaN(Date.parse(value))) {
+        throw new Error('Start date must be a valid date');
+      }
+      return true;
+    })),
   
   body('end_date')
     .notEmpty().withMessage('End date is required')
@@ -52,15 +77,21 @@ const create_coupon_validation = [
     }),
   
   body('usage_limit')
-    .optional()
-    .isInt({ min: 1 }).withMessage('Usage limit must be a positive integer'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (!Number.isInteger(Number(value)) || Number(value) < 1) {
+        throw new Error('Usage limit must be a positive integer');
+      }
+      return true;
+    })),
   
+  // ... rest of the validation rules remain the same ...
   body('user_specific')
-    .optional()
+    .optional({ nullable: true })
     .isBoolean().withMessage('User specific must be a boolean value'),
   
   body('eligible_users')
-    .optional()
+    .optional({ nullable: true })
     .isArray().withMessage('Eligible users must be an array')
     .custom((value, { req }) => {
       if (req.body.user_specific && (!value || value.length === 0)) {
@@ -70,15 +101,15 @@ const create_coupon_validation = [
     }),
   
   body('eligible_users.*')
-    .optional()
+    .optional({ nullable: true })
     .isMongoId().withMessage('Each eligible user must be a valid MongoDB ID'),
   
   body('category_specific')
-    .optional()
+    .optional({ nullable: true })
     .isBoolean().withMessage('Category specific must be a boolean value'),
   
   body('eligible_categories')
-    .optional()
+    .optional({ nullable: true })
     .isArray().withMessage('Eligible categories must be an array')
     .custom((value, { req }) => {
       if (req.body.category_specific && (!value || value.length === 0)) {
@@ -88,11 +119,11 @@ const create_coupon_validation = [
     }),
   
   body('product_specific')
-    .optional()
+    .optional({ nullable: true })
     .isBoolean().withMessage('Product specific must be a boolean value'),
   
   body('eligible_products')
-    .optional()
+    .optional({ nullable: true })
     .isArray().withMessage('Eligible products must be an array')
     .custom((value, { req }) => {
       if (req.body.product_specific && (!value || value.length === 0)) {
@@ -102,47 +133,62 @@ const create_coupon_validation = [
     }),
   
   body('eligible_products.*')
-    .optional()
+    .optional({ nullable: true })
     .isMongoId().withMessage('Each eligible product must be a valid MongoDB ID')
 ];
 
 /**
- * Validation rules for updating a coupon
+ * Validation rules for updating a coupon (similar to create but all fields are optional)
  */
 const update_coupon_validation = [
   body('code')
-    .optional()
+    .optional({ nullable: true })
     .isLength({ min: 3, max: 20 }).withMessage('Coupon code must be between 3 and 20 characters')
     .matches(/^[A-Za-z0-9_-]+$/).withMessage('Coupon code can only contain letters, numbers, hyphens and underscores')
     .trim(),
   
   body('description')
-    .optional()
+    .optional({ nullable: true, checkFalsy: true })
     .isLength({ max: 200 }).withMessage('Description cannot be more than 200 characters')
     .trim(),
   
   body('discount_type')
-    .optional()
+    .optional({ nullable: true })
     .isIn(['percentage', 'fixed']).withMessage('Discount type must be either percentage or fixed'),
   
   body('discount_value')
-    .optional()
+    .optional({ nullable: true })
     .isFloat({ min: 0 }).withMessage('Discount value must be a positive number'),
   
   body('min_purchase')
-    .optional()
-    .isFloat({ min: 0 }).withMessage('Minimum purchase must be a positive number'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (isNaN(parseFloat(value)) || parseFloat(value) < 0) {
+        throw new Error('Minimum purchase must be a positive number');
+      }
+      return true;
+    })),
   
   body('max_discount')
-    .optional()
-    .isFloat({ min: 0 }).withMessage('Maximum discount must be a positive number'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (isNaN(parseFloat(value)) || parseFloat(value) < 0) {
+        throw new Error('Maximum discount must be a positive number');
+      }
+      return true;
+    })),
   
   body('start_date')
-    .optional()
-    .isISO8601().withMessage('Start date must be a valid date'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (isNaN(Date.parse(value))) {
+        throw new Error('Start date must be a valid date');
+      }
+      return true;
+    })),
   
   body('end_date')
-    .optional()
+    .optional({ nullable: true })
     .isISO8601().withMessage('End date must be a valid date')
     .custom((value, { req }) => {
       if (!value) return true;
@@ -159,48 +205,54 @@ const update_coupon_validation = [
     }),
   
   body('usage_limit')
-    .optional()
-    .isInt({ min: 1 }).withMessage('Usage limit must be a positive integer'),
+    .optional({ nullable: true, checkFalsy: true })
+    .custom(skipIfEmpty((value) => {
+      if (!Number.isInteger(Number(value)) || Number(value) < 1) {
+        throw new Error('Usage limit must be a positive integer');
+      }
+      return true;
+    })),
   
+  // ... rest of the update validation rules ...
   body('is_active')
-    .optional()
+    .optional({ nullable: true })
     .isBoolean().withMessage('Is active must be a boolean value'),
   
   body('user_specific')
-    .optional()
+    .optional({ nullable: true })
     .isBoolean().withMessage('User specific must be a boolean value'),
   
   body('eligible_users')
-    .optional()
+    .optional({ nullable: true })
     .isArray().withMessage('Eligible users must be an array'),
   
   body('eligible_users.*')
-    .optional()
+    .optional({ nullable: true })
     .isMongoId().withMessage('Each eligible user must be a valid MongoDB ID'),
   
   body('category_specific')
-    .optional()
+    .optional({ nullable: true })
     .isBoolean().withMessage('Category specific must be a boolean value'),
   
   body('eligible_categories')
-    .optional()
+    .optional({ nullable: true })
     .isArray().withMessage('Eligible categories must be an array'),
   
   body('product_specific')
-    .optional()
+    .optional({ nullable: true })
     .isBoolean().withMessage('Product specific must be a boolean value'),
   
   body('eligible_products')
-    .optional()
+    .optional({ nullable: true })
     .isArray().withMessage('Eligible products must be an array'),
   
   body('eligible_products.*')
-    .optional()
+    .optional({ nullable: true })
     .isMongoId().withMessage('Each eligible product must be a valid MongoDB ID')
 ];
 
 /**
- * Validation rules for validating/applying a coupon
+ * Validation rules for coupon code validation endpoint
  */
 const coupon_code_validation = [
   body('code')

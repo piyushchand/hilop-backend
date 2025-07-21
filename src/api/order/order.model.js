@@ -275,8 +275,29 @@ OrderSchema.pre('save', async function(next) {
     const date = new Date();
     const year = date.getFullYear().toString().substr(-2);
     const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const count = await mongoose.model('Order').countDocuments() + 1;
-    this.order_number = `HIL-${year}${month}-${count.toString().padStart(5, '0')}`;
+    
+    // Get the current year-month prefix
+    const prefix = `HIL-${year}${month}-`;
+    
+    // Find the highest order number with the current prefix
+    const highestOrder = await mongoose.model('Order')
+      .findOne({ order_number: new RegExp(`^${prefix}`) })
+      .sort({ order_number: -1 })
+      .select('order_number');
+    
+    let nextCount = 1;
+    
+    // If we found an existing order with this prefix, extract its count and increment
+    if (highestOrder) {
+      const lastCountStr = highestOrder.order_number.split('-')[2];
+      const lastCount = parseInt(lastCountStr, 10);
+      if (!isNaN(lastCount)) {
+        nextCount = lastCount + 1;
+      }
+    }
+    
+    // Generate the new order number with padded count
+    this.order_number = `${prefix}${nextCount.toString().padStart(5, '0')}`;
   }
   next();
 });
