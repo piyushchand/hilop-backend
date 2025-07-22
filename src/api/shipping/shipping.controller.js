@@ -97,7 +97,7 @@ exports.create_pickup_request = async_handler(async (req, res) => {
     });
   }
 
-  const { order_ids, pickup_date, pickup_time } = req.body;
+  const { order_ids, pickup_date, pickup_time, pickup_location } = req.body;
   
   // Validate order_ids
   if (!order_ids || !Array.isArray(order_ids) || order_ids.length === 0) {
@@ -105,6 +105,34 @@ exports.create_pickup_request = async_handler(async (req, res) => {
       success: false,
       message: 'At least one order ID is required'
     });
+  }
+  
+  // Validate pickup_date
+  if (!pickup_date) {
+    return res.status(400).json({
+      success: false,
+      message: 'Pickup date is required (format: YYYY-MM-DD)'
+    });
+  }
+  
+  // Validate pickup_date format
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  if (!dateRegex.test(pickup_date)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid pickup date format. Use YYYY-MM-DD format'
+    });
+  }
+  
+  // Validate pickup_time format if provided
+  if (pickup_time) {
+    const timeRegex = /^\d{2}:\d{2}-\d{2}:\d{2}$/;
+    if (!timeRegex.test(pickup_time)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid pickup time format. Use HH:MM-HH:MM format (e.g., 14:00-18:00)'
+      });
+    }
   }
 
   try {
@@ -153,7 +181,8 @@ exports.create_pickup_request = async_handler(async (req, res) => {
     const pickup_data = {
       waybills,
       pickup_date,
-      pickup_time
+      pickup_time,
+      pickup_location
     };
 
     // Create pickup request using Delhivery service

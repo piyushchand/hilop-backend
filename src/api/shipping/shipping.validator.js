@@ -15,9 +15,10 @@ exports.create_pickup_validation = [
     .withMessage('Invalid order ID format'),
   
   body('pickup_date')
-    .optional()
-    .isDate()
-    .withMessage('Pickup date must be a valid date')
+    .notEmpty()
+    .withMessage('Pickup date is required')
+    .matches(/^\d{4}-\d{2}-\d{2}$/)
+    .withMessage('Pickup date must be in YYYY-MM-DD format')
     .custom(value => {
       const pickup_date = new Date(value);
       const today = new Date();
@@ -28,6 +29,13 @@ exports.create_pickup_validation = [
       }
       return true;
     }),
+  
+  body('pickup_location')
+    .optional()
+    .isString()
+    .withMessage('Pickup location must be a string')
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Pickup location must be between 2 and 100 characters'),
   
   body('pickup_time')
     .optional()

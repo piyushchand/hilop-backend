@@ -140,6 +140,8 @@ const create_order = async (orderData) => {
       weight: orderData.shipment_weight || orderData.weight || '0.5',
       waybill: orderData.waybill || '',  // If waybill is pre-generated
       return_pin: DELHIVERY_WAREHOUSE.RETURN_PIN,
+      products_desc: orderData.products ? orderData.products.map(product => `${product.name} (x${product.quantity})`).join(', ') : '',      
+      quantity: orderData.products ? orderData.products.reduce((total, product) => total + product.quantity, 0) : 0,     
       return_city: DELHIVERY_WAREHOUSE.CITY,
       return_state: DELHIVERY_WAREHOUSE.STATE,
       return_country: DELHIVERY_WAREHOUSE.COUNTRY,
@@ -147,7 +149,7 @@ const create_order = async (orderData) => {
       return_add: DELHIVERY_WAREHOUSE.ADDRESS,
       return_name: DELHIVERY_WAREHOUSE.NAME
     };
-    
+
     const shipmentData = {
       shipments: [shipment],
       pickup_location: {
@@ -155,7 +157,9 @@ const create_order = async (orderData) => {
       }
     };
     
-    const requestData = `format=json&data=${JSON.stringify(shipmentData, null, 2)}`;    
+    // Format the request data to match the expected Delhivery API format
+    // Using URL-encoded format as required by the API
+    const requestData = `format=json&data=${JSON.stringify(shipmentData)}`;
     
     // Make API request
     const response = await axios.post(
@@ -164,7 +168,7 @@ const create_order = async (orderData) => {
       { 
         headers: {
           ...create_headers(),
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/x-www-form-urlencoded'
         }
       }
     );
@@ -500,10 +504,10 @@ const create_pickup = async (pickupData) => {
     console.log(`Creating pickup request for waybills: ${pickupData.waybills.join(', ')}`);
     
     // Format the pickup data according to Delhivery API requirements
-    const requestData = {
+    const pickupRequestData = {
       pickup_time: pickupData.pickup_time || '14:00-18:00',
       pickup_date: pickupData.pickup_date,
-      pickup_location: DELHIVERY_WAREHOUSE.NAME,
+      pickup_location: pickupData.pickup_location || DELHIVERY_WAREHOUSE.NAME,
       expected_package_count: pickupData.waybills.length.toString(),
       waybills: pickupData.waybills.join(','),
       address: DELHIVERY_WAREHOUSE.ADDRESS,
@@ -513,11 +517,19 @@ const create_pickup = async (pickupData) => {
       name: DELHIVERY_WAREHOUSE.NAME
     };
     
+    // Format the request data as URL-encoded form data similar to order creation
+    const requestData = `pickup_time=${encodeURIComponent(pickupRequestData.pickup_time)}&pickup_date=${encodeURIComponent(pickupRequestData.pickup_date)}&pickup_location=${encodeURIComponent(pickupRequestData.pickup_location)}&expected_package_count=${encodeURIComponent(pickupRequestData.expected_package_count)}&waybills=${encodeURIComponent(pickupRequestData.waybills)}&address=${encodeURIComponent(pickupRequestData.address)}&phone=${encodeURIComponent(pickupRequestData.phone)}&city=${encodeURIComponent(pickupRequestData.city)}&pin=${encodeURIComponent(pickupRequestData.pin)}&name=${encodeURIComponent(pickupRequestData.name)}`;
+    
     // Make API request
     const response = await axios.post(
-      DELHIVERY_APIS.CREATE_PICKUP,
+      DELHIVERY_APIS.REQUEST_PICKUP,
       requestData,
-      { headers: create_headers() }
+      { 
+        headers: {
+          ...create_headers(),
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }
+      }
     );
     
     // Process response

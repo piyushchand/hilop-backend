@@ -261,6 +261,11 @@ async function create_shipping_order(order, address, products, session) {
             return Math.max(max, product.dimensions?.height || 10);
           }, 10).toString()
         },
+        products: order.items.map(product => ({
+          name: product.name || 'Product',
+          quantity: product.quantity,
+          sku: product._id?.toString() || product.sku || 'N/A'
+        })),
         // Warehouse pickup details
         pickup_location: DELHIVERY_WAREHOUSE.NAME,
         pickup_address: DELHIVERY_WAREHOUSE.ADDRESS,
