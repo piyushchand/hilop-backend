@@ -219,9 +219,6 @@ const OrderSchema = new mongoose.Schema({
   notes: {
     type: String
   },
-  tracking_number: {
-    type: String
-  },
   estimated_delivery_date: {
     type: Date
   },
@@ -264,6 +261,27 @@ const OrderSchema = new mongoose.Schema({
   },
   admin_notes: {
     type: String
+  },
+  waybill: {
+    type: String
+  },
+  shipment_details: {
+    weight: {
+      type: Number,
+      min: [0, 'Weight cannot be negative']
+    },
+    length: {
+      type: Number,
+      min: [0, 'Length cannot be negative']
+    },
+    width: {
+      type: Number,
+      min: [0, 'Width cannot be negative']
+    },
+    height: {
+      type: Number,
+      min: [0, 'Height cannot be negative']
+    }
   }
 }, {
   timestamps: true

@@ -223,6 +223,38 @@ async function create_shipping_order(order, address, products, session) {
   try {
     console.log('Creating Delhivery shipping order...');
     
+    // Calculate shipment weight and dimensions based on products
+    const calculatedWeight = products.reduce((sum, product) => {
+      const product_weight = product.weight || 0.5; // Default to 0.5 kg if weight not specified
+      return sum + product_weight;
+    }, 0);
+    
+    const calculatedDimensions = {
+      length: products.reduce((max, product) => {
+        return Math.max(max, product.dimensions?.length || 10);
+      }, 10),
+      width: products.reduce((max, product) => {
+        return Math.max(max, product.dimensions?.width || 10);
+      }, 10),
+      height: products.reduce((max, product) => {
+        return Math.max(max, product.dimensions?.height || 10);
+      }, 10)
+    };
+    
+    // Save calculated shipment details to order
+    await Order.findByIdAndUpdate(
+      order._id,
+      {
+        'shipment_details.weight': calculatedWeight * 1000, // Convert kg to grams for consistency
+        'shipment_details.length': calculatedDimensions.length,
+        'shipment_details.width': calculatedDimensions.width,
+        'shipment_details.height': calculatedDimensions.height
+      },
+      { session }
+    );
+    
+    console.log(`Calculated shipment details - Weight: ${calculatedWeight}kg, Dimensions: ${calculatedDimensions.length}x${calculatedDimensions.width}x${calculatedDimensions.height}cm`);
+    
     // First check serviceability of the delivery pincode
     const serviceability = await delhiveryService.check_serviceability(address.zipcode);
     
@@ -244,22 +276,13 @@ async function create_shipping_order(order, address, products, session) {
         country: address.country,
         pin: address.zipcode,
         phone: address.phone_number,
-        // Calculate total weight based on product weights
-        shipment_weight: products.reduce((sum, product) => {
-          const product_weight = product.weight || 0.5; // Default to 0.5 kg if weight not specified
-          return sum + (product_weight);
-        }, 0).toString(),
-        // Calculate package dimensions based on the largest product dimensions
+        // Use pre-calculated weight and dimensions
+        shipment_weight: calculatedWeight.toString(),
+        // Use pre-calculated dimensions
         shipment_dimensions: {
-          length: products.reduce((max, product) => {
-            return Math.max(max, product.dimensions?.length || 10);
-          }, 10).toString(),
-          breadth: products.reduce((max, product) => {
-            return Math.max(max, product.dimensions?.breadth || 10);
-          }, 10).toString(),
-          height: products.reduce((max, product) => {
-            return Math.max(max, product.dimensions?.height || 10);
-          }, 10).toString()
+          length: calculatedDimensions.length.toString(),
+          breadth: calculatedDimensions.width.toString(),
+          height: calculatedDimensions.height.toString()
         },
         products: order.items.map(product => ({
           name: product.name || 'Product',
@@ -292,7 +315,8 @@ async function create_shipping_order(order, address, products, session) {
             'shipping.tracking_url': tracking_url,
             'shipping.status': 'created',
             'shipping.status_details': 'Shipping order created',
-            'shipping.status_date': new Date()
+            'shipping.status_date': new Date(),
+            'waybill': waybill // Also save waybill at root level for easy access
           },
           { session }
         );

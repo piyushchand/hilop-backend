@@ -193,15 +193,11 @@ const addInvoiceDetails = (doc, order) => {
   doc.text(`Payment Method: ${paymentMethod}`, 50, 180)
      .text(`Payment Status: ${paymentStatus}`, 50, 195);
   
-  if (order.tracking_number) {
-    doc.text(`Tracking Number: ${order.tracking_number}`, 50, 210);
-  }
-  
   // Add a horizontal line
   doc.strokeColor('#CCCCCC')
      .lineWidth(1)
-     .moveTo(50, 215)
-     .lineTo(550, 215)
+     .moveTo(50, 200)
+     .lineTo(550, 200)
      .stroke();
 };
 

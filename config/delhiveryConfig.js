@@ -25,7 +25,7 @@ const ENDPOINTS = {
   // Order Management
   CREATE_ORDER: '/api/cmu/create.json',
   CANCEL_ORDER: '/api/cmu/delete.json',
-  EDIT_ORDER: '/api/cmu/edit.json',
+  EDIT_ORDER: '/api/p/edit',
   TRACK_ORDER: '/api/v1/packages/json/',
   
   // Waybill Management

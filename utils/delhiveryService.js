@@ -500,6 +500,98 @@ const generate_label = async (waybill) => {
 };
 
 /**
+ * Update order details according to Delhivery API documentation
+ * Supported fields: waybill, name, phone, pt (payment mode), add, products_desc, weight, dimensions
+ * @param {Object} updateData - Order update details
+ * @returns {Promise<Object>} - Update response
+ */
+const update_order = async (updateData) => {
+  try {
+    console.log(`Updating order with waybill: ${updateData.waybill}`);
+    
+    // Format the update data according to Delhivery API requirements
+    const updatePayload = {
+      waybill: updateData.waybill // Required field
+    };
+    
+    // Add optional fields only if they are provided
+    if (updateData.name) {
+      updatePayload.name = updateData.name;
+    }
+    
+    if (updateData.phone || updateData.phone_number) {
+      updatePayload.phone = updateData.phone || updateData.phone_number;
+    }
+    
+    if (updateData.payment_mode || updateData.pt) {
+      updatePayload.pt = updateData.payment_mode || updateData.pt;
+    }
+    
+    if (updateData.address || updateData.add) {
+      updatePayload.add = updateData.address || updateData.add;
+    }
+    
+    if (updateData.products_desc) {
+      updatePayload.products_desc = updateData.products_desc;
+    }
+    
+    if (updateData.weight) {
+      updatePayload.weight = parseFloat(updateData.weight);
+    }
+    
+    if (updateData.shipment_height) {
+      updatePayload.shipment_height = parseFloat(updateData.shipment_height.toFixed(2));
+    }
+    
+    if (updateData.shipment_width) {
+      updatePayload.shipment_width = parseFloat(updateData.shipment_width);
+    }
+    
+    if (updateData.shipment_length) {
+      updatePayload.shipment_length = parseFloat(updateData.shipment_length);
+    }
+    
+    let finalPayload = JSON.stringify(updatePayload);
+    finalPayload = finalPayload.replace(/"weight":(\d+)(?!\.)/g, '"weight":$1.0');
+    finalPayload = finalPayload.replace(/"shipment_height":(\d+)(?!\.)/g, '"shipment_height":$1.0');
+    finalPayload = finalPayload.replace(/"shipment_width":(\d+)(?!\.)/g, '"shipment_width":$1.0');
+    finalPayload = finalPayload.replace(/"shipment_length":(\d+)(?!\.)/g, '"shipment_length":$1.0');
+
+    console.log('Delhivery update payload:', updatePayload);
+    
+    // Make API request
+    const response = await axios.post(
+      DELHIVERY_APIS.EDIT_ORDER,
+      finalPayload,
+      { 
+        headers: {
+          ...create_headers(),
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }
+      }
+    );
+    
+    // Process response
+    const data = response.data;
+    
+    // Check for success
+    if (data.success || data.status === 'success' || response.status === 200) {
+      return {
+        success: true,
+        waybill: updateData.waybill,
+        updated_fields: updatePayload,
+        message: data.message || 'Order updated successfully',
+        updated_at: new Date().toISOString()
+      };
+    } else {
+      throw new Error(data.error || data.message || 'Failed to update order');
+    }
+  } catch (error) {
+    handle_api_error(error, 'order update');
+  }
+};
+
+/**
  * Create pickup request
  * @param {Object} pickupData - Pickup request details
  * @returns {Promise<Object>} - Pickup request details
@@ -562,6 +654,7 @@ const create_pickup = async (pickupData) => {
 module.exports = {
   check_serviceability,
   create_order,
+  update_order,
   track_order,
   cancel_order,
   generate_waybill,

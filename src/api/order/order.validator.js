@@ -37,10 +37,6 @@ const update_order_status_validation = [
     .isIn(['pending', 'processing', 'shipped', 'delivered', 'cancelled'])
     .withMessage('Invalid status'),
   
-  body('tracking_number')
-    .optional()
-    .trim(),
-  
   body('estimated_delivery_date')
     .optional()
     .isISO8601().withMessage('Estimated delivery date must be a valid date'),
@@ -111,11 +107,7 @@ const admin_edit_order_validation = [
     .isLength({ min: 2, max: 50 }).withMessage('Country must be between 2 and 50 characters')
     .trim(),
   
-  // Tracking and delivery
-  body('tracking_number')
-    .optional()
-    .trim(),
-  
+  // Delivery information
   body('estimated_delivery_date')
     .optional()
     .isISO8601().withMessage('Estimated delivery date must be a valid date'),
@@ -159,7 +151,24 @@ const admin_edit_order_validation = [
   body('refund_status')
     .optional()
     .isIn(['not_applicable', 'pending', 'completed', 'failed'])
-    .withMessage('Invalid refund status')
+    .withMessage('Invalid refund status'),
+  
+  // Shipment dimensions and weight
+  body('shipment_details.weight')
+    .optional()
+    .isFloat({ min: 0 }).withMessage('Weight must be a positive number'),
+  
+  body('shipment_details.length')
+    .optional()
+    .isFloat({ min: 0 }).withMessage('Length must be a positive number'),
+  
+  body('shipment_details.width')
+    .optional()
+    .isFloat({ min: 0 }).withMessage('Width must be a positive number'),
+  
+  body('shipment_details.height')
+    .optional()
+    .isFloat({ min: 0 }).withMessage('Height must be a positive number')
 ];
 
 module.exports = {

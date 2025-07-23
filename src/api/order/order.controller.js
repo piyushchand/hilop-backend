@@ -366,7 +366,7 @@ exports.cancel_order = async_handler(async (req, res) => {
  */
 exports.update_order_status = async_handler(async (req, res) => {
   const order_id = req.params.id;
-  const { status, tracking_number, estimated_delivery_date, admin_notes } = req.body;
+  const { status, estimated_delivery_date, admin_notes } = req.body;
   
   // Check if the ID is a valid MongoDB ObjectId
   if (!mongoose.Types.ObjectId.isValid(order_id)) {
@@ -397,7 +397,6 @@ exports.update_order_status = async_handler(async (req, res) => {
 
   // Update order
   if (status) order.status = status;
-  if (tracking_number) order.tracking_number = tracking_number;
   if (estimated_delivery_date) order.estimated_delivery_date = estimated_delivery_date;
   if (admin_notes) order.admin_notes = admin_notes;
 
@@ -963,7 +962,6 @@ exports.admin_edit_order = async_handler(async (req, res) => {
       payment,
       shipping_address,
       shipping,
-      tracking_number,
       estimated_delivery_date,
       subtotal,
       shipping_fee,
@@ -972,7 +970,8 @@ exports.admin_edit_order = async_handler(async (req, res) => {
       hilop_coins_discount,
       plan_discount,
       total,
-      refund_status
+      refund_status,
+      shipment_details
     } = req.body;
 
     // Update order fields if provided
@@ -1001,11 +1000,15 @@ exports.admin_edit_order = async_handler(async (req, res) => {
       }
     }
 
-    // Update shipping address
+    // Update shipping address and sync with Delhivery if changed
+    let address_changed = false;
+    const original_address = { ...order.shipping_address };
+    
     if (shipping_address) {
       Object.keys(shipping_address).forEach(key => {
-        if (shipping_address[key] !== undefined) {
+        if (shipping_address[key] !== undefined && shipping_address[key] !== order.shipping_address[key]) {
           order.shipping_address[key] = shipping_address[key];
+          address_changed = true;
         }
       });
     }
@@ -1024,10 +1027,7 @@ exports.admin_edit_order = async_handler(async (req, res) => {
       }
     }
 
-    // Update tracking and delivery information
-    if (tracking_number !== undefined) {
-      order.tracking_number = tracking_number;
-    }
+    // Update delivery information
     if (estimated_delivery_date !== undefined) {
       order.estimated_delivery_date = estimated_delivery_date;
     }
@@ -1060,6 +1060,46 @@ exports.admin_edit_order = async_handler(async (req, res) => {
       order.refund_status = refund_status;
     }
 
+    // Update shipment details
+    let shipment_changed = false;
+    if (shipment_details) {
+      if (!order.shipment_details) {
+        order.shipment_details = {};
+      }
+      
+      if (shipment_details.weight !== undefined) {
+        const newWeight = parseFloat(shipment_details.weight) || 0;
+        if (order.shipment_details.weight !== newWeight) {
+          order.shipment_details.weight = newWeight;
+          shipment_changed = true;
+        }
+      }
+      
+      if (shipment_details.length !== undefined) {
+        const newLength = parseFloat(shipment_details.length) || 0;
+        if (order.shipment_details.length !== newLength) {
+          order.shipment_details.length = newLength;
+          shipment_changed = true;
+        }
+      }
+      
+      if (shipment_details.width !== undefined) {
+        const newWidth = parseFloat(shipment_details.width) || 0;
+        if (order.shipment_details.width !== newWidth) {
+          order.shipment_details.width = newWidth;
+          shipment_changed = true;
+        }
+      }
+      
+      if (shipment_details.height !== undefined) {
+        const newHeight = parseFloat(shipment_details.height) || 0;
+        if (order.shipment_details.height !== newHeight) {
+          order.shipment_details.height = newHeight;
+          shipment_changed = true;
+        }
+      }
+    }
+
     // Handle coin adjustments if coins used changed
     if (hilop_coins_used !== undefined && hilop_coins_used !== original_coins_used) {
       const coin_difference = hilop_coins_used - original_coins_used;
@@ -1090,6 +1130,46 @@ exports.admin_edit_order = async_handler(async (req, res) => {
 
     await session.commitTransaction();
     session.endSession();
+
+    // Update Delhivery order if shipping address or shipment details changed and order has waybill
+    if ((address_changed || shipment_changed) && order.shipping.waybill) {
+      try {
+        console.log(`Updating Delhivery order for waybill: ${order.shipping.waybill}`);
+        
+        const delhivery_update_data = {
+          waybill: order.shipping.waybill,
+          name: order.shipping_address.name,
+          phone: order.shipping_address.phone_number,
+          add: order.shipping_address.address
+        };
+        
+        // Add shipment dimensions if they exist
+        if (order.shipment_details) {
+          if (order.shipment_details.weight) {
+            delhivery_update_data.weight = order.shipment_details.weight;
+          }
+          if (order.shipment_details.length) {
+            delhivery_update_data.shipment_length = order.shipment_details.length;
+          }
+          if (order.shipment_details.width) {
+            delhivery_update_data.shipment_width = order.shipment_details.width;
+          }
+          if (order.shipment_details.height) {
+            delhivery_update_data.shipment_height = order.shipment_details.height;
+          }
+        }
+        
+        const delhivery_response = await delhiveryService.update_order(delhivery_update_data);
+        
+        if (delhivery_response && delhivery_response.success) {
+          console.log(`Successfully updated Delhivery order: ${order.shipping.waybill}`);
+        } else {
+          console.error(`Failed to update Delhivery order: ${order.shipping.waybill}`, delhivery_response);
+        }
+      } catch (delhivery_error) {
+        console.error('Error updating Delhivery order:', delhivery_error);
+      }
+    }
 
     // Populate the order for response
     const updated_order = await Order.findById(order_id)
