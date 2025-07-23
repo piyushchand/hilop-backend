@@ -9,7 +9,8 @@ const webhook_controller = require('./webhook.controller');
 const { 
   create_order_validation, 
   cancel_order_validation,
-  update_order_status_validation
+  update_order_status_validation,
+  admin_edit_order_validation
 } = require('./order.validator');
 const { protect, authorize } = require('../../../middleware/auth');
 const delhivery_webhook_auth = require('../../../middleware/delhivery_webhook_auth');
@@ -21,6 +22,7 @@ router.get('/', protect, order_controller.get_orders);
 // Admin routes (protected and require admin role)
 router.get('/admin', protect, authorize('admin'), order_controller.admin_get_orders);
 router.get('/admin/:id', protect, authorize('admin'), order_controller.admin_get_order);
+router.put('/admin/:id/edit', protect, authorize('admin'), admin_edit_order_validation, order_controller.admin_edit_order);
 router.delete('/admin/:id', protect, authorize('admin'), order_controller.admin_delete_order);
 
 // Order-specific routes with ID parameter

@@ -909,3 +909,211 @@ exports.download_invoice = async_handler(async (req, res) => {
     });
   }
 });
+
+/**
+ * @desc    Edit order details (Admin only)
+ * @route   PUT /api/v1/orders/admin/:id/edit
+ * @access  Private/Admin
+ */
+exports.admin_edit_order = async_handler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const order_id = req.params.id;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  // Start a transaction
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    // Find the order
+    const order = await Order.findById(order_id).session(session);
+    
+    if (!order) {
+      await session.abortTransaction();
+      session.endSession();
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found'
+      });
+    }
+
+    // Store original values for comparison
+    const original_status = order.status;
+    const original_total = order.total;
+    const original_coins_used = order.hilop_coins_used;
+    
+    // Extract fields from request body
+    const {
+      status,
+      payment,
+      shipping_address,
+      shipping,
+      tracking_number,
+      estimated_delivery_date,
+      subtotal,
+      shipping_fee,
+      tax,
+      hilop_coins_used,
+      hilop_coins_discount,
+      plan_discount,
+      total,
+      refund_status
+    } = req.body;
+
+    // Update order fields if provided
+    if (status !== undefined) {
+      order.status = status;
+      
+      // Handle status-specific logic
+      if (status === 'cancelled' && original_status !== 'cancelled') {
+        order.cancelled_at = new Date();
+        order.cancelled_reason = 'Cancelled by admin';
+        
+        // If payment was completed, set refund status to pending
+        if (order.payment.status === 'completed') {
+          order.refund_status = 'pending';
+        }
+      }
+    }
+
+    // Update payment information
+    if (payment) {
+      if (payment.method !== undefined) {
+        order.payment.method = payment.method;
+      }
+      if (payment.status !== undefined) {
+        order.payment.status = payment.status;
+      }
+    }
+
+    // Update shipping address
+    if (shipping_address) {
+      Object.keys(shipping_address).forEach(key => {
+        if (shipping_address[key] !== undefined) {
+          order.shipping_address[key] = shipping_address[key];
+        }
+      });
+    }
+
+    // Update shipping information (Delhivery status)
+    if (shipping && shipping.status !== undefined) {
+      if (!order.shipping) {
+        order.shipping = {};
+      }
+      order.shipping.status = shipping.status;
+      order.shipping.status_date = new Date();
+      
+      // If status is set to delivered, also update the main order status if it's not already delivered
+      if (shipping.status === 'delivered' && order.status !== 'delivered') {
+        order.status = 'delivered';
+      }
+    }
+
+    // Update tracking and delivery information
+    if (tracking_number !== undefined) {
+      order.tracking_number = tracking_number;
+    }
+    if (estimated_delivery_date !== undefined) {
+      order.estimated_delivery_date = estimated_delivery_date;
+    }
+
+    // Update financial fields
+    if (subtotal !== undefined) {
+      order.subtotal = subtotal;
+    }
+    if (shipping_fee !== undefined) {
+      order.shipping_fee = shipping_fee;
+    }
+    if (tax !== undefined) {
+      order.tax = tax;
+    }
+    if (hilop_coins_used !== undefined) {
+      order.hilop_coins_used = hilop_coins_used;
+    }
+    if (hilop_coins_discount !== undefined) {
+      order.hilop_coins_discount = hilop_coins_discount;
+    }
+    if (plan_discount !== undefined) {
+      order.plan_discount = plan_discount;
+    }
+    if (total !== undefined) {
+      order.total = total;
+    }
+
+    // Update refund status
+    if (refund_status !== undefined) {
+      order.refund_status = refund_status;
+    }
+
+    // Handle coin adjustments if coins used changed
+    if (hilop_coins_used !== undefined && hilop_coins_used !== original_coins_used) {
+      const coin_difference = hilop_coins_used - original_coins_used;
+      
+      // Update user's coin balance
+      const user = await User.findById(order.user).session(session);
+      if (user) {
+        // If coins used increased, deduct more coins from user
+        // If coins used decreased, refund coins to user
+        user.hilop_coins -= coin_difference;
+        
+        // Ensure coins don't go negative
+        if (user.hilop_coins < 0) {
+          await session.abortTransaction();
+          session.endSession();
+          return res.status(400).json({
+            success: false,
+            message: 'Insufficient coins in user account for this adjustment'
+          });
+        }
+        
+        await user.save({ session });
+      }
+    }
+
+    // Save the updated order
+    await order.save({ session });
+
+    await session.commitTransaction();
+    session.endSession();
+
+    // Populate the order for response
+    const updated_order = await Order.findById(order_id)
+      .populate('user', 'name email mobile_number')
+      .populate('items.product', 'name images')
+      .select('-__v');
+
+    res.status(200).json({
+      success: true,
+      message: 'Order updated successfully',
+      data: updated_order
+    });
+  } catch (error) {
+    // Check if the session is still active before attempting to abort
+    if (session.inTransaction()) {
+      await session.abortTransaction();
+    }
+    session.endSession();
+    
+    console.error('Admin edit order error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error updating order',
+      error: error.message
+    });
+  }
+});

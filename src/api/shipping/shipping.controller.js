@@ -54,9 +54,9 @@ exports.generate_shipping_label = async_handler(async (req, res) => {
       });
     }
 
-    // Update order with label URL if not already present
+    // Update order with label information if not already present
     if (!order.shipping.label_url) {
-      order.shipping.label_url = label_response.label_url;
+      order.shipping.label_url = label_response.pdf_download_link;
       order.shipping.label_generated_at = new Date();
       await order.save();
     }
@@ -68,7 +68,10 @@ exports.generate_shipping_label = async_handler(async (req, res) => {
         order_id: order._id,
         order_number: order.order_number,
         waybill: order.shipping.waybill,
-        label_url: label_response.label_url,
+        wbn: label_response.wbn, // Waybill number from Delhivery response
+        pdf_download_link: label_response.pdf_download_link, // S3 download URL
+        pdf_encoding: label_response.pdf_encoding, // Base64 encoded PDF data
+        packages_found: label_response.packages_found,
         label_generated_at: label_response.label_created_at
       }
     });

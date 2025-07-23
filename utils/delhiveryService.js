@@ -461,10 +461,10 @@ const generate_label = async (waybill) => {
   try {
     console.log(`Generating shipping label for waybill: ${waybill}`);
     
-    // Prepare request parameters
+    // Prepare request parameters according to Delhivery API format
     const params = {
-      token: DELHIVERY_AUTH.API_KEY,
-      waybill: waybill
+      wbns: waybill, // waybill numbers parameter
+      pdf: 'true'    // request PDF format
     };
     
     // Make API request
@@ -477,17 +477,22 @@ const generate_label = async (waybill) => {
     // Process response
     const data = response.data;
     
-    // Check for success
-    if (data.success && data.label_url) {
+    // Check for success - Delhivery returns packages array with pdf info
+    if (data.packages && data.packages.length > 0 && data.packages_found > 0) {
+      const packageData = data.packages[0];
+      
       return {
         success: true,
         waybill: waybill,
-        label_url: data.label_url,
+        pdf_download_link: packageData.pdf_download_link,
+        pdf_encoding: packageData.pdf_encoding, // Base64 encoded PDF data
+        wbn: packageData.wbn, // Waybill number from response
+        packages_found: data.packages_found,
         label_created_at: new Date().toISOString(),
         message: 'Shipping label generated successfully'
       };
     } else {
-      throw new Error(data.error || data.message || 'Failed to generate shipping label');
+      throw new Error(data.error || data.message || 'Failed to generate shipping label - No packages found');
     }
   } catch (error) {
     handle_api_error(error, 'shipping label generation');
