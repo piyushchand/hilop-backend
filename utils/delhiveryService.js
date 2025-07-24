@@ -566,7 +566,7 @@ const update_order = async (updateData) => {
       { 
         headers: {
           ...create_headers(),
-          'Content-Type': 'application/x-www-form-urlencoded'
+          'Content-Type': 'application/json'
         }
       }
     );
