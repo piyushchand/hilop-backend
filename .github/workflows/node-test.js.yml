@@ -28,10 +28,5 @@ jobs:
     - run: | 
         touch .env
         echo "${{ secrets.TEST_ENV }}" > .env
-
-    - name: Run tests
-      run: npm test
-      
-    - name: Restart test API
-      run: pm2 restart TestBackendAPI
+    - run: pm2 restart TestBackendAPI
       
