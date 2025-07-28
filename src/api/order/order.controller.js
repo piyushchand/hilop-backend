@@ -828,6 +828,10 @@ exports.download_invoice = async_handler(async (req, res) => {
       .populate({
         path: 'user',
         select: 'name email mobile_number addresses'
+      })
+      .populate({
+        path: 'items.product',
+        select: 'name label price images'
       });
 
     if (!order) {
