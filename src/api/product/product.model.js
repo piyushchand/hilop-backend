@@ -177,8 +177,7 @@ const ProductSchema = new mongoose.Schema({
   },
   duration_days: {
     type: Number,
-    min: [0, 'Duration cannot be negative'],
-    default: 0,
+    default: null,
     description: 'Number of days the medicine in this product lasts'
   },
   // Shipping dimensions and weight
