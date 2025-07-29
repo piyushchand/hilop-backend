@@ -46,7 +46,8 @@ exports.get_profile = async_handler(async (req, res) => {
       purchased_products: user_data.purchased_products,
       auth_type: user_data.auth_type,
       referral_code: user_data.referral_code,
-      referred_by: user_data.referred_by
+      referred_by: user_data.referred_by,
+      fcm_token: user_data.fcm_token
     }
   });
 });
@@ -66,7 +67,7 @@ exports.update_profile = async_handler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate, gender } = req.body;
+  const { name, email, mobile_number, birthdate, gender, fcm_token } = req.body;
   
   // Check if email is already taken by another user
   if (email) {
@@ -104,6 +105,7 @@ exports.update_profile = async_handler(async (req, res) => {
   if (email) update_fields.email = email;
   if (mobile_number) update_fields.mobile_number = mobile_number;
   if (gender) update_fields.gender = gender;
+  if (fcm_token !== undefined) update_fields.fcm_token = fcm_token; // Allow setting to null/empty
   
   // Handle profile image upload if file is provided
   if (req.file) {
@@ -189,7 +191,8 @@ exports.update_profile = async_handler(async (req, res) => {
       gender: user_data.gender,
       profile_image: user_data.profile_image,
       is_verified: user_data.is_verified,
-      is_admin: user_data.is_admin
+      is_admin: user_data.is_admin,
+      fcm_token: user_data.fcm_token
     }
   });
 });
