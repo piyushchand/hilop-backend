@@ -213,7 +213,7 @@ exports.login = asyncHandler(async (req, res) => {
     }
 
     // Test user bypass - skip OTP for test phone number
-    if (formatted_mobile_number === '911234567890') {
+    if (formatted_mobile_number === '919934567890') {
       otp_response = { success: true, message: 'Test user - OTP bypassed' };
     } else {
       // Send OTP using Twilio Verify
@@ -275,7 +275,7 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     verification_result = await emailService.verify_email_otp(user.email, otp);
   } else {
     // Test user bypass - accept test OTP for test phone number
-    if (user.mobile_number === '911234567890' && otp === '123456') {
+    if (user.mobile_number === '919934567890' && otp === '123456') {
       verification_result = { success: true, message: 'Test user - OTP verified' };
     } else {
       // Verify SMS OTP
