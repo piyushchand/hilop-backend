@@ -677,6 +677,7 @@ exports.admin_get_orders = async_handler(async (req, res) => {
         status: 1,
         payment: 1,
         createdAt: 1,
+        refund_status: 1,
         user: {
           _id: '$user_info._id',
           name: '$user_info.name',
