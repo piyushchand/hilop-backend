@@ -866,24 +866,15 @@ exports.download_invoice = async_handler(async (req, res) => {
                        userAgent.includes('Flutter') || 
                        userAgent.includes('ReactNative');
 
-    // Set appropriate response headers based on client
+    // Set response headers for PDF content
     res.setHeader('Content-Type', 'application/pdf');
-    
-    if (isMobileApp) {
-      // For mobile apps, inline display might work better
-      res.setHeader('Content-Disposition', `inline; filename="invoice-${order.order_number}.pdf"`);
-    } else {
-      // For web browsers, use attachment to force download
-      res.setHeader('Content-Disposition', `attachment; filename="invoice-${order.order_number}.pdf"`);
-    }
-
-    // Add cache control headers to prevent caching issues
+    res.setHeader('Content-Disposition', `attachment; filename="invoice-${order.order_number}.pdf"`);
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
 
     try {
-      // Generate the invoice and pipe it directly to the response
+      // Generate and stream the PDF invoice
       await generateInvoice(order, res);
     } catch (error) {
       console.error('Invoice generation error:', error);
