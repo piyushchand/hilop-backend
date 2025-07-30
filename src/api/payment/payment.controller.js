@@ -442,6 +442,7 @@ const process_successful_payment = async (payment) => {
       cart: cart,
       address: address,
       payment_info: {
+        payment_id: payment._id,
         method: 'razorpay',
         status: 'completed',
         razorpay_payment_id: payment.payment_id,
@@ -507,4 +508,128 @@ exports.get_payment_details = asyncHandler(async (req, res, next) => {
     success: true,
     data: payment
   });
+});
+
+/**
+ * @desc    Process full refund for a payment
+ * @route   POST /api/v1/payment/refund
+ * @access  Private (Admin only)
+ */
+exports.process_refund = asyncHandler(async (req, res, next) => {
+  const { payment_id, reason } = req.body;
+  const admin_id = req.user.id;
+
+  // Validate required fields
+  if (!payment_id || !reason) {
+    return next(new ErrorResponse('Payment ID and reason are required', 400));
+  }
+
+  if (reason.length < 10 || reason.length > 500) {
+    return next(new ErrorResponse('Reason must be between 10 and 500 characters', 400));
+  }
+
+  // Find the payment
+  const payment = await Payment.findById(payment_id);
+  if (!payment) {
+    return next(new ErrorResponse('Payment not found', 404));
+  }
+
+  // Check if payment is eligible for refund
+  if (payment.status === 'refunded') {
+    return next(new ErrorResponse('Payment has already been refunded', 400));
+  }
+
+  if (!['captured', 'authorized'].includes(payment.status)) {
+    return next(new ErrorResponse('Payment is not eligible for refund', 400));
+  }
+
+  // Find the associated order
+  const order = await Order.findOne({ 'payment.razorpay_payment_id': payment.payment_id }).populate('user');
+  if (!order) {
+    return next(new ErrorResponse('Associated order not found', 404));
+  }
+
+  if (order.refund_status === 'completed') {
+    return next(new ErrorResponse('Order has already been refunded', 400));
+  }
+
+  try {
+    // Start refund process
+    order.refund_status = 'pending';
+    await order.save();
+
+    let refund_result = null;
+    let razorpay_refund_id = null;
+
+    // Process Razorpay refund if payment ID exists
+    if (payment.payment_id) {
+      try {
+        refund_result = await razorpayInstance.payments.refund(payment.payment_id, {
+          amount: payment.amount * 100, // Full refund
+          notes: {
+            reason: reason,
+            order_id: order.order_number,
+            processed_by: admin_id
+          }
+        });
+        
+        razorpay_refund_id = refund_result.id;
+        
+        // Update payment status
+        payment.status = 'refunded';
+        payment.notes = {
+          ...payment.notes,
+          refund_id: razorpay_refund_id,
+          refund_reason: reason,
+          refunded_at: new Date(),
+          processed_by: admin_id
+        };
+        await payment.save();
+
+      } catch (razorpay_error) {
+        console.error('Razorpay refund failed:', razorpay_error);
+        
+        // Update refund status to failed
+        order.refund_status = 'failed';
+        order.admin_notes = `Refund failed: ${razorpay_error.message}`;
+        await order.save();
+        
+        return next(new ErrorResponse(`Refund failed: ${razorpay_error.message}`, 500));
+      }
+    }
+
+    // Restore Hilop coins if they were used
+    if (order.hilop_coins_used > 0) {
+      const user = await User.findById(order.user);
+      if (user) {
+        user.hilop_coins += order.hilop_coins_used;
+        await user.save();
+      }
+    }
+
+    // Update order status
+    order.status = 'cancelled';
+    order.refund_status = 'completed';
+    order.cancelled_at = new Date();
+    order.cancelled_reason = reason;
+    order.admin_notes = `Refund processed by admin: ${admin_id}`;
+    await order.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Refund processed successfully',
+      data: {
+        payment_id: payment._id,
+        order_id: order.order_number,
+        razorpay_refund_id: razorpay_refund_id,
+        refunded_amount: payment.amount / 100, // Convert paise to rupees
+        coins_restored: order.hilop_coins_used,
+        refund_status: 'completed'
+      }
+    });
+
+  } catch (error) {
+    console.error('Refund processing error:', error);
+    return next(new ErrorResponse('Failed to process refund', 500));
+  }
 });

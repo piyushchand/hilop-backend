@@ -73,6 +73,10 @@ const OrderAddressSchema = new mongoose.Schema({
 
 // Payment Schema (sub-document)
 const PaymentSchema = new mongoose.Schema({
+  payment_id: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Payment'
+  },
   method: {
     type: String,
     enum: ['razorpay', 'cod'],
