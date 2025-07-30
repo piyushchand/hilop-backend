@@ -212,8 +212,13 @@ exports.login = asyncHandler(async (req, res) => {
       });
     }
 
-    // Send OTP using Twilio Verify
-    otp_response = await smsService.sendOTP(formatted_mobile_number);
+    // Test user bypass - skip OTP for test phone number
+    if (formatted_mobile_number === '911234567890') {
+      otp_response = { success: true, message: 'Test user - OTP bypassed' };
+    } else {
+      // Send OTP using Twilio Verify
+      otp_response = await smsService.sendOTP(formatted_mobile_number);
+    }
   }
   else {
     return res.status(400).json({
@@ -269,8 +274,13 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     // Verify email OTP
     verification_result = await emailService.verify_email_otp(user.email, otp);
   } else {
-    // Verify SMS OTP
-    verification_result = await smsService.verifyOTP(user.mobile_number, otp);
+    // Test user bypass - accept test OTP for test phone number
+    if (user.mobile_number === '911234567890' && otp === '123456') {
+      verification_result = { success: true, message: 'Test user - OTP verified' };
+    } else {
+      // Verify SMS OTP
+      verification_result = await smsService.verifyOTP(user.mobile_number, otp);
+    }
   }
   
   if (!verification_result.success) {
