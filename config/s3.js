@@ -13,7 +13,7 @@ const s3_config = {
   region: process.env.AWS_REGION || 'ap-south-1',
   bucket: process.env.AWS_S3_BUCKET_NAME || 'hilop-s3-bucket'
 };
-console.log(process.env.AWS_S3_BUCKET_NAME, 'process.env');
+
 // Create S3 client
 const s3_client = new S3Client({
   region: s3_config.region,
