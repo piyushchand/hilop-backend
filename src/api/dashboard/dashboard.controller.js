@@ -18,12 +18,23 @@ exports.get_dashboard_stats = async_handler(async (req, res) => {
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
+  // Get date filter parameters
+  const { start_date, end_date } = req.query;
+  let dateFilter = {};
+  
+  if (start_date && end_date) {
+    const startDate = new Date(start_date);
+    const endDate = new Date(end_date);
+    endDate.setHours(23, 59, 59, 999); // Include the entire end date
+    dateFilter = { createdAt: { $gte: startDate, $lte: endDate } };
+  }
+
   // Get order statistics
   const todayOrders = await Order.countDocuments({
     createdAt: { $gte: startOfToday, $lt: endOfToday }
   });
 
-  const totalOrders = await Order.countDocuments();
+  const totalOrders = await Order.countDocuments(dateFilter);
 
   // Get revenue statistics
   const todayRevenueResult = await Order.aggregate([
@@ -44,7 +55,8 @@ exports.get_dashboard_stats = async_handler(async (req, res) => {
   const totalRevenueResult = await Order.aggregate([
     {
       $match: {
-        'payment.status': 'completed'
+        'payment.status': 'completed',
+        ...dateFilter
       }
     },
     {
@@ -94,19 +106,28 @@ exports.get_order_stats = async_handler(async (req, res) => {
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
+  // Get date filter parameters
+  const { start_date, end_date } = req.query;
+  let dateFilter = {};
+  
+  if (start_date && end_date) {
+    const startDate = new Date(start_date);
+    const endDate = new Date(end_date);
+    endDate.setHours(23, 59, 59, 999); // Include the entire end date
+    dateFilter = { createdAt: { $gte: startDate, $lte: endDate } };
+  }
+
   // Get order counts
   const todayOrders = await Order.countDocuments({
     createdAt: { $gte: startOfToday, $lt: endOfToday }
   });
 
-  const totalOrders = await Order.countDocuments();
+  const totalOrders = await Order.countDocuments(dateFilter);
 
   // Get order status breakdown
   const orderStatusBreakdown = await Order.aggregate([
     {
-      $match: {
-        'payment.status': 'completed'
-      }
+      $match: dateFilter
     },
     {
       $group: {
@@ -119,9 +140,7 @@ exports.get_order_stats = async_handler(async (req, res) => {
   // Get payment status breakdown
   const paymentStatusBreakdown = await Order.aggregate([
     {
-      $match: {
-        'payment.status': 'completed'
-      }
+      $match: dateFilter
     },
     {
       $group: {
@@ -153,6 +172,17 @@ exports.get_revenue_stats = async_handler(async (req, res) => {
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const endOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
+  // Get date filter parameters
+  const { start_date, end_date } = req.query;
+  let dateFilter = {};
+  
+  if (start_date && end_date) {
+    const startDate = new Date(start_date);
+    const endDate = new Date(end_date);
+    endDate.setHours(23, 59, 59, 999); // Include the entire end date
+    dateFilter = { createdAt: { $gte: startDate, $lte: endDate } };
+  }
+
   // Get today's revenue
   const todayRevenueResult = await Order.aggregate([
     {
@@ -173,7 +203,8 @@ exports.get_revenue_stats = async_handler(async (req, res) => {
   const totalRevenueResult = await Order.aggregate([
     {
       $match: {
-        'payment.status': 'completed'
+        'payment.status': 'completed',
+        ...dateFilter
       }
     },
     {
