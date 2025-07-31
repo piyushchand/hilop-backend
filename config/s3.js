@@ -11,7 +11,7 @@ const path = require('path');
 // Load environment variables
 const s3_config = {
   region: process.env.AWS_REGION || 'ap-south-1',
-  bucket: process.env.AWS_S3_BUCKET_NAME || 'hilop-s3-bucket'
+  bucket: process.env.AWS_S3_BUCKET_NAME
 };
 
 // Create S3 client
