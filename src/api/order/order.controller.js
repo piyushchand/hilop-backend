@@ -888,7 +888,7 @@ exports.download_invoice = async_handler(async (req, res) => {
       } else {
         // If headers were already sent, we can't send a JSON response
         // Try to end the response to prevent hanging
-        try { 
+        try {
           res.end();
         } catch (endError) {
           console.error('Error ending response after invoice generation failure:', endError);
