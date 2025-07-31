@@ -97,6 +97,10 @@ const admin_update_user_validation = [
   body('is_verified')
     .optional()
     .isBoolean().withMessage('is_verified must be a boolean'),
+  
+  body('hilop_coins')
+    .optional()
+    .isInt({ min: 0 }).withMessage('Hilop coins must be a non-negative integer'),
     
   param('id')
     .isMongoId().withMessage('Invalid user ID format')

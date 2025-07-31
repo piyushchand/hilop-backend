@@ -245,6 +245,7 @@ exports.get_user_by_id = async_handler(async (req, res) => {
       profile_image: user_data.profile_image,
       is_verified: user_data.is_verified,
       is_admin: user_data.is_admin,
+      hilop_coins: user_data.hilop_coins,
       created_at: user_data.createdAt,
       updated_at: user_data.updatedAt
     }
@@ -519,7 +520,7 @@ exports.update_user = async_handler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate, gender, is_admin, is_verified, profile_image } = req.body;
+  const { name, email, mobile_number, birthdate, gender, is_admin, is_verified, profile_image, hilop_coins } = req.body;
 
   // Build update object with only provided fields
   const update_fields = {};
@@ -528,6 +529,7 @@ exports.update_user = async_handler(async (req, res) => {
   if (is_admin !== undefined) update_fields.is_admin = is_admin;
   if (is_verified !== undefined) update_fields.is_verified = is_verified;
   if (profile_image) update_fields.profile_image = profile_image;
+  if (hilop_coins !== undefined) update_fields.hilop_coins = hilop_coins;
 
   // Handle email update with uniqueness check
   if (email) {
@@ -588,7 +590,9 @@ exports.update_user = async_handler(async (req, res) => {
       birthdate: formatted_user.birthdate,
       gender: formatted_user.gender,
       profile_image: formatted_user.profile_image,
-      is_verified: formatted_user.is_verified
+      is_verified: formatted_user.is_verified,
+      is_admin: formatted_user.is_admin,
+      hilop_coins: formatted_user.hilop_coins
     }
   });
 });

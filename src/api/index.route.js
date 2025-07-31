@@ -33,6 +33,7 @@ const company_routes = require('./company/company.route');
 const webhook_routes = require('./webhook/webhook.route');
 const shipping_routes = require('./shipping/shipping.route');
 const analytics_routes = require('./analytics/analytics.route');
+const dashboard_routes = require('./dashboard/dashboard.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -62,6 +63,7 @@ router.use('/treatment-plans', treatment_plan_routes);
 router.use('/webhook', webhook_routes);
 router.use('/shipping', shipping_routes);
 router.use('/analytics', analytics_routes);
+router.use('/dashboard', dashboard_routes);
 
 // Health check route
 router.get('/health', (req, res) => {
