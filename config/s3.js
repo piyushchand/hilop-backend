@@ -12,7 +12,7 @@ const path = require('path');
 const s3_config = {
   region: process.env.AWS_REGION || 'ap-south-1',
   bucket: process.env.AWS_S3_BUCKET_NAME
-};
+}; 
 
 // Create S3 client
 const s3_client = new S3Client({
