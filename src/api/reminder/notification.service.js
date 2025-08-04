@@ -7,7 +7,7 @@
 const firebase = require('../../../config/firebase');
 const DosageCheckin = require('../dosage/dosage_checkin.model');
 const User = require('../user/user.model');
-const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_window } = require('../../../utils/timezone');
+const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_window } = require('../../utils/timezone');
 
 /**
  * Send medication reminder notification to a specific user
