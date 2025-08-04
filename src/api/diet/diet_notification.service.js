@@ -53,7 +53,8 @@ const send_diet_reminder_to_user = async (user, notification_type) => {
     const data = {
       type: 'diet_reminder',
       notification_type: notification_type,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      click_action: 'DIET_NOTIFICATION'
     };
 
     // Send the notification
