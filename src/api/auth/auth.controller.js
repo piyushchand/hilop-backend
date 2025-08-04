@@ -3,6 +3,7 @@ const User = require('../user/user.model');
 const asyncHandler = require('../../../middleware/async');
 const smsService = require('../../../utils/smsService');
 const emailService = require('../../../utils/emailService');
+const { generate_unique_referral_code } = require('../../utils/referral');
 
 /**
  * @desc    Register a new user
@@ -289,9 +290,17 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     });
   }
 
-  // Update FCM token if provided
-  if (fcm_token) {
-    user.fcm_token = fcm_token;
+  // Update FCM token if provided and ensure user is verified
+  if (fcm_token || !user.is_verified) {
+    if (fcm_token) {
+      user.fcm_token = fcm_token;
+    }
+    
+    // Set user as verified if not already
+    if (!user.is_verified) {
+      user.is_verified = true;
+    }
+    
     await user.save();
   }
 
@@ -476,4 +485,78 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
       message: `Firebase authentication failed: ${error.message}`
     });
   }
+});
+
+/**
+ * @desc    Checkout Login - Unified login/register for checkout flow
+ * @route   POST /api/v1/auth/checkout-login
+ * @access  Public
+ */
+exports.checkout_login = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { name, email, phone, fcm_token } = req.body;
+
+  // Format phone number - remove '+' if present
+  const formatted_phone = phone.startsWith('+') 
+    ? phone.substring(1) 
+    : phone;
+
+  // Check if user already exists with this email or phone
+  const existing_user = await User.findOne({
+    $or: [{ email }, { mobile_number: formatted_phone }]
+  });
+
+  let user;
+  let is_new_user = false;
+  
+  if (existing_user) {
+    // User exists - use existing user
+    user = existing_user;
+    
+    // Update FCM token if provided
+    if (fcm_token) {
+      user.fcm_token = fcm_token;
+      await user.save();
+    }
+  } else {
+    // User doesn't exist - create new user
+    is_new_user = true;
+    
+    // Generate unique referral code for this user
+    const user_referral_code = await generate_unique_referral_code();
+    
+    // Create new user
+    user = await User.create({
+      name,
+      email,
+      mobile_number: formatted_phone,
+      auth_type: 'local',
+      referral_code: user_referral_code,
+      fcm_token: fcm_token || null
+    });
+  }
+
+  // Send OTP using Twilio Verify
+  const sms_response = await smsService.sendOTP(formatted_phone);
+
+  // Return response
+  res.status(200).json({
+    success: true,
+    message: is_new_user 
+      ? 'User registered successfully. Please verify your mobile number with the OTP sent.'
+      : 'OTP sent for login verification.',
+    otp_sent: sms_response.success,
+    is_new_user,
+    data: {
+      user_id: user._id
+    }
+  });
 });

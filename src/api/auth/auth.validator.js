@@ -5,6 +5,29 @@
 const { body } = require('express-validator');
 
 /**
+ * Validation rules for checkout login
+ */
+const checkout_login_validation = [
+  body('name')
+    .notEmpty().withMessage('Name is required')
+    .isLength({ max: 50 }).withMessage('Name cannot be more than 50 characters')
+    .trim(),
+  
+  body('email')
+    .notEmpty().withMessage('Email is required')
+    .isEmail().withMessage('Please provide a valid email address')
+    .normalizeEmail(),
+  
+  body('phone')
+    .notEmpty().withMessage('Phone number is required')
+    .trim(),
+    
+  body('fcm_token')
+    .optional()
+    .isString().withMessage('FCM token must be a string')
+];
+
+/**
  * Validation rules for user registration
  */
 const register_validation = [
@@ -79,5 +102,6 @@ module.exports = {
   register_validation,
   otp_validation,
   login_validation,
-  firebase_auth_validation
+  firebase_auth_validation,
+  checkout_login_validation
 };
