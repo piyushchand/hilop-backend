@@ -948,12 +948,11 @@ exports.process_dosage_reminders = async () => {
             continue;
           }
           
-          // Send reminder notification
-          const product_name = product.name.en || 'your medication';
+          // Send reminder notification with generic message (no product name)
           const message = {
             notification: {
               title: 'Medication Reminder',
-              body: `It's time to take ${product_name}!`
+              body: `Time to take your medication!`
             },
             data: {
               type: 'dosage_reminder',

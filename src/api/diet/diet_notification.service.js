@@ -2,11 +2,13 @@
  * Diet Notification Service
  * Handles sending diet log reminder notifications via Firebase
  * Remade to fetch users from diet logs and use company notification settings
+ * Uses IST timezone for all time-based operations
  */
 const firebase = require('../../../config/firebase');
 const User = require('../user/user.model');
 const DietLog = require('./diet_log.model');
 const Company = require('../company/company.model');
+const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_window } = require('../../../utils/timezone');
 
 /**
  * Send diet log reminder notification to a specific user
@@ -53,7 +55,7 @@ const send_diet_reminder_to_user = async (user, notification_type) => {
     const data = {
       type: 'diet_reminder',
       notification_type: notification_type,
-      timestamp: new Date().toISOString(),
+      timestamp: get_current_ist_time().toISOString(),
       click_action: 'DIET_NOTIFICATION'
     };
 
@@ -152,33 +154,7 @@ const send_diet_notifications = async (notification_type) => {
   }
 };
 
-/**
- * Check if a scheduled time falls within the current 5-minute window
- * @param {String} scheduled_time - Time in HH:MM format
- * @param {Date} current_time - Current time object
- * @returns {Boolean} - True if scheduled time is within current 5-minute window
- */
-const is_within_notification_window = (scheduled_time, current_time) => {
-  try {
-    const [scheduled_hour, scheduled_minute] = scheduled_time.split(':').map(Number);
-    
-    // Create scheduled time object for today
-    const scheduled_date = new Date(current_time);
-    scheduled_date.setHours(scheduled_hour, scheduled_minute, 0, 0);
-    
-    // Calculate the difference in minutes
-    const time_diff_ms = current_time.getTime() - scheduled_date.getTime();
-    const time_diff_minutes = Math.floor(time_diff_ms / (1000 * 60));
-    
-    // Check if we're within 0-4 minutes after the scheduled time
-    // This ensures notifications are sent if cron runs within 5 minutes of scheduled time
-    return time_diff_minutes >= 0 && time_diff_minutes < 5;
-    
-  } catch (error) {
-    console.error('Error checking notification window:', error);
-    return false;
-  }
-};
+// Using the centralized timezone utility for notification window checking
 
 /**
  * Check if it's time to send diet notifications based on company settings
@@ -196,10 +172,9 @@ exports.check_diet_notification_schedule = async () => {
       return;
     }
 
-    const current_time = new Date();
-    const current_hour = current_time.getHours().toString().padStart(2, '0');
-    const current_minute = current_time.getMinutes().toString().padStart(2, '0');
-    const current_time_string = `${current_hour}:${current_minute}`;
+    // Get current time in IST timezone
+    const current_time = get_current_ist_time();
+    const current_time_string = get_ist_time_string();
 
     console.log(`Current time: ${current_time_string}`);
 
@@ -224,8 +199,8 @@ exports.check_diet_notification_schedule = async () => {
         continue;
       }
 
-      // Check if current time is within the 5-minute window of scheduled time
-      if (is_within_notification_window(time, current_time)) {
+      // Check if current IST time is within the 5-minute window of scheduled time
+      if (is_within_ist_notification_window(time)) {
         console.log(`Time to send ${type} diet notifications (scheduled: ${time}, current: ${current_time_string})`);
         
         // Send notifications for this type

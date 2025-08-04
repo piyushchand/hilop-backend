@@ -2,10 +2,12 @@
  * Notification Service
  * Handles sending medication reminder notifications via Firebase
  * Rewritten to use dosage_checkins approach
+ * Uses IST timezone for all time-based operations
  */
 const firebase = require('../../../config/firebase');
 const DosageCheckin = require('../dosage/dosage_checkin.model');
 const User = require('../user/user.model');
+const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_window } = require('../../../utils/timezone');
 
 /**
  * Send medication reminder notification to a specific user
@@ -24,7 +26,8 @@ const send_medication_reminder_to_user = async (user, time_of_day, dosage_checki
 
     // Check if notification was already sent today to prevent duplicates
     if (dosage_checkin.last_reminder_sent) {
-      const today = new Date();
+      // Use IST timezone for date comparison
+      const today = get_current_ist_time();
       today.setHours(0, 0, 0, 0);
       
       const last_sent = new Date(dosage_checkin.last_reminder_sent);
@@ -65,7 +68,7 @@ const send_medication_reminder_to_user = async (user, time_of_day, dosage_checki
     const data = {
       type: 'medication_reminder',
       time_of_day: time_of_day,
-      timestamp: new Date().toISOString(),
+      timestamp: get_current_ist_time().toISOString(),
       click_action: 'MEDICATION_REMINDER'
     };
 
@@ -77,7 +80,7 @@ const send_medication_reminder_to_user = async (user, time_of_day, dosage_checki
       
       // Update last reminder sent time
       await DosageCheckin.findByIdAndUpdate(dosage_checkin._id, {
-        last_reminder_sent: new Date()
+        last_reminder_sent: get_current_ist_time()
       });
       
       return { success: true, message_id: result.message_id };
@@ -152,33 +155,7 @@ const send_medication_reminders = async (time_of_day) => {
   }
 };
 
-/**
- * Check if a scheduled time falls within the current 5-minute window
- * @param {String} scheduled_time - Time in HH:MM format
- * @param {Date} current_time - Current time object
- * @returns {Boolean} - True if scheduled time is within current 5-minute window
- */
-const is_within_notification_window = (scheduled_time, current_time) => {
-  try {
-    const [scheduled_hour, scheduled_minute] = scheduled_time.split(':').map(Number);
-    
-    // Create scheduled time object for today
-    const scheduled_date = new Date(current_time);
-    scheduled_date.setHours(scheduled_hour, scheduled_minute, 0, 0);
-    
-    // Calculate the difference in minutes
-    const time_diff_ms = current_time.getTime() - scheduled_date.getTime();
-    const time_diff_minutes = Math.floor(time_diff_ms / (1000 * 60));
-    
-    // Check if we're within 0-4 minutes after the scheduled time
-    // This ensures notifications are sent if cron runs within 5 minutes of scheduled time
-    return time_diff_minutes >= 0 && time_diff_minutes < 5;
-    
-  } catch (error) {
-    console.error('Error checking notification window:', error);
-    return false;
-  }
-};
+// Using the centralized timezone utility for notification window checking
 
 /**
  * Process all pending medication reminders based on dosage checkins
@@ -199,10 +176,9 @@ exports.process_pending_reminders = async () => {
       return;
     }
 
-    const current_time = new Date();
-    const current_hour = current_time.getHours().toString().padStart(2, '0');
-    const current_minute = current_time.getMinutes().toString().padStart(2, '0');
-    const current_time_string = `${current_hour}:${current_minute}`;
+    // Get current time in IST timezone
+    const current_time = get_current_ist_time();
+    const current_time_string = get_ist_time_string();
 
     console.log(`Current time: ${current_time_string}`);
     console.log(`Found ${dosage_checkins.length} dosage checkins with reminders enabled`);
@@ -218,7 +194,7 @@ exports.process_pending_reminders = async () => {
       // Find dosage checkins that should receive notifications for this time type
       const eligible_checkins = dosage_checkins.filter(checkin => {
         const scheduled_time = checkin.reminder_settings[time_field];
-        return scheduled_time && is_within_notification_window(scheduled_time, current_time);
+        return scheduled_time && is_within_ist_notification_window(scheduled_time);
       });
 
       if (eligible_checkins.length > 0) {
