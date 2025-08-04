@@ -30,26 +30,6 @@ const check_in_schema = new mongoose.Schema({
   }
 }, { _id: true });
 
-// Define reminder settings schema
-const reminder_settings_schema = new mongoose.Schema({
-  enabled: {
-    type: Boolean,
-    default: false
-  },
-  morning_time: {
-    type: String,
-    default: '09:00'
-  },
-  afternoon_time: {
-    type: String,
-    default: '14:00'
-  },
-  night_time: {
-    type: String,
-    default: '21:00'
-  }
-});
-
 // Define product tracking schema to track multiple products
 const product_tracking_schema = new mongoose.Schema({
   product: {

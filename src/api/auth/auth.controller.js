@@ -19,7 +19,7 @@ exports.register = asyncHandler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate, auth_type } = req.body;
+  const { name, email, mobile_number, auth_type } = req.body;
 
   // Format mobile number - remove '+' if present
   const formatted_mobile_number = mobile_number.startsWith('+') 
@@ -75,7 +75,6 @@ exports.register = asyncHandler(async (req, res) => {
     name,
     email,
     mobile_number: formatted_mobile_number,
-    birthdate,
     auth_type,
     referral_code: user_referral_code,
     referred_by
@@ -438,7 +437,7 @@ exports.firebase_auth = asyncHandler(async (req, res) => {
     //   name: firebase_user_info.name || 'User',
     //   email: firebase_user_info.email,
     //   mobile_number: mobile_number.toString().slice(-10),
-    //   birthdate: new Date(),
+
     //   firebase_uid: firebase_user_info.firebase_uid,
     //   auth_type: 'firebase',
     //   is_verified: firebase_user_info.email_verified,

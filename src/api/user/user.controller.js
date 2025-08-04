@@ -21,15 +21,7 @@ const readFile = util.promisify(fs.readFile);
 exports.get_profile = async_handler(async (req, res) => {
   const user = await User.findById(req.user.id).select('-__v');
   
-  // Format birthdate to DD-MM-YYYY for response
   const user_data = user.toObject();
-  if (user_data.birthdate) {
-    const date = new Date(user_data.birthdate);
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = date.getFullYear();
-    user_data.birthdate = `${day}-${month}-${year}`;
-  }
 
   res.status(200).json({
     success: true,
@@ -38,7 +30,6 @@ exports.get_profile = async_handler(async (req, res) => {
       name: user_data.name,
       email: user_data.email,
       mobile_number: user_data.mobile_number,
-      birthdate: user_data.birthdate,
       gender: user_data.gender,
       profile_image: user_data.profile_image,
       is_verified: user_data.is_verified,
@@ -67,7 +58,7 @@ exports.update_profile = async_handler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate, gender, fcm_token } = req.body;
+  const { name, email, mobile_number, gender, fcm_token } = req.body;
   
   // Check if email is already taken by another user
   if (email) {
@@ -156,12 +147,6 @@ exports.update_profile = async_handler(async (req, res) => {
     }
   }
   
-  // Convert DD-MM-YYYY to Date object for storage
-  if (birthdate) {
-    const [day, month, year] = birthdate.split('-');
-    update_fields.birthdate = new Date(`${year}-${month}-${day}`);
-  }
-
   // Update user profile
   const updated_user = await User.findByIdAndUpdate(
     req.user.id,
@@ -169,15 +154,7 @@ exports.update_profile = async_handler(async (req, res) => {
     { new: true, runValidators: true }
   ).select('-__v');
   
-  // Format birthdate to DD-MM-YYYY for response
   const user_data = updated_user.toObject();
-  if (user_data.birthdate) {
-    const date = new Date(user_data.birthdate);
-    const day = String(date.getDate()).padStart(2, '0');
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const year = date.getFullYear();
-    user_data.birthdate = `${day}-${month}-${year}`;
-  }
 
   res.status(200).json({
     success: true,
@@ -187,7 +164,6 @@ exports.update_profile = async_handler(async (req, res) => {
       name: user_data.name,
       email: user_data.email,
       mobile_number: user_data.mobile_number,
-      birthdate: user_data.birthdate,
       gender: user_data.gender,
       profile_image: user_data.profile_image,
       is_verified: user_data.is_verified,
@@ -223,15 +199,7 @@ exports.get_user_by_id = async_handler(async (req, res) => {
     });
   }
 
-  // Format birthdate to DD-MM-YYYY
   let user_data = user.toObject();
-  if (user_data.birthdate) {
-    const birthdate = new Date(user_data.birthdate);
-    const day = String(birthdate.getDate()).padStart(2, '0');
-    const month = String(birthdate.getMonth() + 1).padStart(2, '0');
-    const year = birthdate.getFullYear();
-    user_data.birthdate = `${day}-${month}-${year}`;
-  }
 
   res.status(200).json({
     success: true,
@@ -240,7 +208,6 @@ exports.get_user_by_id = async_handler(async (req, res) => {
       name: user_data.name,
       email: user_data.email,
       mobile_number: user_data.mobile_number,
-      birthdate: user_data.birthdate,
       gender: user_data.gender,
       profile_image: user_data.profile_image,
       is_verified: user_data.is_verified,
@@ -316,22 +283,13 @@ exports.get_users = async_handler(async (req, res) => {
     .skip(skip)
     .limit(limit);
 
-  // Format birthdate to DD-MM-YYYY for each user
   const formatted_users = users.map(user => {
     const user_obj = user.toObject();
-    if (user_obj.birthdate) {
-      const birthdate = new Date(user_obj.birthdate);
-      const day = String(birthdate.getDate()).padStart(2, '0');
-      const month = String(birthdate.getMonth() + 1).padStart(2, '0');
-      const year = birthdate.getFullYear();
-      user_obj.birthdate = `${day}-${month}-${year}`;
-    }
     return {
       id: user_obj._id,
       name: user_obj.name,
       email: user_obj.email,
       mobile_number: user_obj.mobile_number,
-      birthdate: user_obj.birthdate,
       gender: user_obj.gender,
       profile_image: user_obj.profile_image,
       is_verified: user_obj.is_verified,
@@ -418,7 +376,7 @@ exports.create_user = async_handler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate, gender, is_admin, is_verified, profile_image } = req.body;
+  const { name, email, mobile_number, gender, is_admin, is_verified, profile_image } = req.body;
 
   // Check if email is already in use
   const email_exists = await User.findOne({ email });
@@ -451,24 +409,10 @@ exports.create_user = async_handler(async (req, res) => {
   if (gender) user_data.gender = gender;
   if (is_admin !== undefined) user_data.is_admin = is_admin;
 
-  // Handle birthdate conversion from DD-MM-YYYY to Date object
-  if (birthdate) {
-    const [day, month, year] = birthdate.split('-');
-    user_data.birthdate = new Date(`${year}-${month}-${day}`);
-  }
-
   // Create user
   const user = await User.create(user_data);
 
-  // Format birthdate to DD-MM-YYYY for response
   const formatted_user = user.toObject();
-  if (formatted_user.birthdate) {
-    const birthdate = new Date(formatted_user.birthdate);
-    const day = String(birthdate.getDate()).padStart(2, '0');
-    const month = String(birthdate.getMonth() + 1).padStart(2, '0');
-    const year = birthdate.getFullYear();
-    formatted_user.birthdate = `${day}-${month}-${year}`;
-  }
 
   res.status(201).json({
     success: true,
@@ -477,7 +421,6 @@ exports.create_user = async_handler(async (req, res) => {
       name: formatted_user.name,
       email: formatted_user.email,
       mobile_number: formatted_user.mobile_number,
-      birthdate: formatted_user.birthdate,
       gender: formatted_user.gender,
       profile_image: formatted_user.profile_image,
       is_verified: formatted_user.is_verified
@@ -520,7 +463,7 @@ exports.update_user = async_handler(async (req, res) => {
     });
   }
 
-  const { name, email, mobile_number, birthdate, gender, is_admin, is_verified, profile_image, hilop_coins } = req.body;
+  const { name, email, mobile_number, gender, is_admin, is_verified, profile_image, hilop_coins } = req.body;
 
   // Build update object with only provided fields
   const update_fields = {};
@@ -557,12 +500,6 @@ exports.update_user = async_handler(async (req, res) => {
     update_fields.mobile_number = mobile_number;
   }
 
-  // Handle birthdate conversion from DD-MM-YYYY to Date object
-  if (birthdate) {
-    const [day, month, year] = birthdate.split('-');
-    update_fields.birthdate = new Date(`${year}-${month}-${day}`);
-  }
-
   // Update user
   const updated_user = await User.findByIdAndUpdate(
     user_id,
@@ -570,15 +507,7 @@ exports.update_user = async_handler(async (req, res) => {
     { new: true, runValidators: true }
   );
 
-  // Format birthdate to DD-MM-YYYY for response
   const formatted_user = updated_user.toObject();
-  if (formatted_user.birthdate) {
-    const birthdate = new Date(formatted_user.birthdate);
-    const day = String(birthdate.getDate()).padStart(2, '0');
-    const month = String(birthdate.getMonth() + 1).padStart(2, '0');
-    const year = birthdate.getFullYear();
-    formatted_user.birthdate = `${day}-${month}-${year}`;
-  }
 
   res.status(200).json({
     success: true,
@@ -587,7 +516,6 @@ exports.update_user = async_handler(async (req, res) => {
       name: formatted_user.name,
       email: formatted_user.email,
       mobile_number: formatted_user.mobile_number,
-      birthdate: formatted_user.birthdate,
       gender: formatted_user.gender,
       profile_image: formatted_user.profile_image,
       is_verified: formatted_user.is_verified,

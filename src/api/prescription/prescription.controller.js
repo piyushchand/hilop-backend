@@ -33,7 +33,7 @@ exports.getPrescriptionByOrderId = asyncHandler(async (req, res, next) => {
   let prescription = await Prescription.findOne({ order: id })
     .populate({
       path: 'user',
-      select: 'name email mobile_number birthdate gender'
+      select: 'name email mobile_number gender'
     });
 
   if (!prescription) {
@@ -78,16 +78,9 @@ exports.getPrescriptionByOrderId = asyncHandler(async (req, res, next) => {
     prescription = await Prescription.findById(prescription._id)
       .populate({
         path: 'user',
-        select: 'name email mobile_number birthdate gender'
+        select: 'name email mobile_number gender'
       });
   }
-
-  // Calculate age from birthdate
-  const birthdate = prescription.user.birthdate;
-  const today = new Date();
-  const age = today.getFullYear() - birthdate.getFullYear() - 
-    (today.getMonth() < birthdate.getMonth() || 
-    (today.getMonth() === birthdate.getMonth() && today.getDate() < birthdate.getDate()) ? 1 : 0);
 
   // Get company data
   const company_data = await get_company_data();
@@ -99,7 +92,6 @@ exports.getPrescriptionByOrderId = asyncHandler(async (req, res, next) => {
     order_date: prescription.order_date,
     patient: {
       name: prescription.user.name,
-      age: age,
       gender: prescription.user.gender,
       mobile_number: prescription.user.mobile_number
     },
@@ -163,7 +155,7 @@ exports.getPrescriptionById = asyncHandler(async (req, res, next) => {
   let prescription = await Prescription.findById(id)
     .populate({
       path: 'user',
-      select: 'name email mobile_number birthdate gender'
+      select: 'name email mobile_number gender'
     });
 
   if (!prescription) {
@@ -175,13 +167,6 @@ exports.getPrescriptionById = asyncHandler(async (req, res, next) => {
     return next(new ErrorResponse(`Not authorized to access this prescription`, 403));
   }
 
-  // Calculate age from birthdate
-  const birthdate = prescription.user.birthdate;
-  const today = new Date();
-  const age = today.getFullYear() - birthdate.getFullYear() - 
-    (today.getMonth() < birthdate.getMonth() || 
-    (today.getMonth() === birthdate.getMonth() && today.getDate() < birthdate.getDate()) ? 1 : 0);
-
   // Get company data
   const company_data = await get_company_data();
 
@@ -192,7 +177,6 @@ exports.getPrescriptionById = asyncHandler(async (req, res, next) => {
     order_date: prescription.order_date,
     patient: {
       name: prescription.user.name,
-      age: age,
       gender: prescription.user.gender,
       mobile_number: prescription.user.mobile_number
     },

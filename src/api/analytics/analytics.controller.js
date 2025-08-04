@@ -96,7 +96,7 @@ const getUserAnalytics = async_handler(async (req, res) => {
         mobile_number: user.mobile_number,
         hilop_coins: user.hilop_coins || 0,
         gender: user.gender,
-        birthdate: user.birthdate,
+
         createdAt: user.createdAt
       },
 

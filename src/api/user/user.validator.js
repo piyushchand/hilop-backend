@@ -20,17 +20,6 @@ const update_user_validation = [
     .optional()
     .notEmpty().withMessage('Please provide a mobile number'),
   
-  body('birthdate')
-    .optional()
-    .custom(value => {
-      // Check if the date is in DD-MM-YYYY format
-      const regex = /^(0[1-9]|[12][0-9]|3[01])-(0[1-9]|1[0-2])-\d{4}$/;
-      if (!regex.test(value)) {
-        throw new Error('Birthdate must be in DD-MM-YYYY format');
-      }
-      return true;
-    }),
-  
   body('gender')
     .optional()
     .isIn(['male', 'female', 'other', 'prefer_not_to_say']).withMessage('Gender must be one of: male, female, other, prefer_not_to_say'),
@@ -55,17 +44,6 @@ const create_user_validation = [
   body('mobile_number')
     .notEmpty().withMessage('Mobile number is required')
     .trim(),
-  
-  body('birthdate')
-    .optional()
-    .custom(value => {
-      // Check if the date is in DD-MM-YYYY format
-      const regex = /^(0[1-9]|[12][0-9]|3[01])-(0[1-9]|1[0-2])-\d{4}$/;
-      if (!regex.test(value)) {
-        throw new Error('Birthdate must be in DD-MM-YYYY format');
-      }
-      return true;
-    }),
   
   body('gender')
     .optional()

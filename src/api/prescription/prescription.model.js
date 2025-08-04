@@ -73,9 +73,6 @@ const PrescriptionSchema = new mongoose.Schema({
   patient_name: {
     type: String
   },
-  patient_age: {
-    type: Number
-  },
   patient_gender: {
     type: String,
     enum: ['male', 'female', 'other']

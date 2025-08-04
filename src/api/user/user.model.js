@@ -26,10 +26,7 @@ const UserSchema = new mongoose.Schema({
     required: [true, 'Please provide a mobile number'],
     unique: true
   },
-  birthdate: {
-    type: Date,
-    required: [true, 'Please provide a birthdate']
-  },
+
   gender: {
     type: String,
     enum: ['male', 'female', 'other', 'prefer_not_to_say']

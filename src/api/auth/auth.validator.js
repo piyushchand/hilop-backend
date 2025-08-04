@@ -19,10 +19,7 @@ const register_validation = [
     .normalizeEmail(),
   
   body('mobile_number')
-    .notEmpty().withMessage('Mobile number is required'),
-  
-  body('birthdate')
-    .notEmpty().withMessage('Birthdate is required')
+    .notEmpty().withMessage('Mobile number is required')
 ];
 
 /**

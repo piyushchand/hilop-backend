@@ -1,131 +1,263 @@
 /**
  * Notification Service
  * Handles sending medication reminder notifications via Firebase
+ * Rewritten to use dosage_checkins approach
  */
 const firebase = require('../../../config/firebase');
-const Reminder = require('./reminder.model');
+const DosageCheckin = require('../dosage/dosage_checkin.model');
 const User = require('../user/user.model');
-const reminder_service = require('./reminder.service');
 
 /**
- * Send medication reminder notification
- * @param {Object} reminder - The reminder object
+ * Send medication reminder notification to a specific user
+ * @param {Object} user - The user object
  * @param {String} time_of_day - The time of day (morning, afternoon, night)
+ * @param {Object} dosage_checkin - The dosage checkin object
  * @returns {Promise} - Promise that resolves when notification is sent
  */
-exports.send_medication_reminder = async (reminder, time_of_day) => {
+const send_medication_reminder_to_user = async (user, time_of_day, dosage_checkin) => {
   try {
-    // Get user to retrieve FCM token
-    const user = await User.findById(reminder.user);
-    
     // Skip if no FCM token
     if (!user || !user.fcm_token) {
-      console.log(`No FCM token for user ${reminder.user} and reminder ${reminder._id}`);
-      return null;
+      console.log(`No FCM token for user ${user._id} for medication reminder`);
+      return { success: false, error: 'No FCM token' };
     }
-    
-    // Check if notification was already sent today (in IST timezone)
-    // to prevent duplicate notifications
-    let last_notification_time = null;
-    if (time_of_day === 'morning' && reminder.morning_reminder) {
-      last_notification_time = reminder.morning_reminder.last_notification_sent;
-    } else if (time_of_day === 'afternoon' && reminder.afternoon_reminder) {
-      last_notification_time = reminder.afternoon_reminder.last_notification_sent;
-    } else if (time_of_day === 'night' && reminder.night_reminder) {
-      last_notification_time = reminder.night_reminder.last_notification_sent;
-    }
-    
-    if (last_notification_time) {
-      // Get current time in IST (UTC+5:30)
-      const now = new Date();
-      const ist_offset = 5.5 * 60 * 60 * 1000; // 5 hours and 30 minutes in milliseconds
+
+    // Check if notification was already sent today to prevent duplicates
+    if (dosage_checkin.last_reminder_sent) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
       
-      // Get current date in IST (YYYY-MM-DD)
-      const today = new Date(now.getTime() + ist_offset);
-      today.setUTCHours(0, 0, 0, 0);
+      const last_sent = new Date(dosage_checkin.last_reminder_sent);
+      last_sent.setHours(0, 0, 0, 0);
       
-      // Convert last sent time to IST for comparison
-      const last_sent = new Date(last_notification_time);
-      const last_sent_ist = new Date(last_sent.getTime() + ist_offset);
-      
-      // Check if last notification was sent today
-      if (last_sent_ist.toDateString() === today.toDateString()) {
-        console.log(`Skipping duplicate notification for reminder ${reminder._id} (${time_of_day}), already sent today at ${last_notification_time}`);
-        return null;
+      // If already sent today, skip
+      if (last_sent.getTime() === today.getTime()) {
+        console.log(`Medication reminder already sent today for user ${user._id}`);
+        return { success: false, error: 'Already sent today' };
       }
     }
 
-    // Get product name in English
-    let product_name = reminder.product_name;
-    if (reminder.product && reminder.product.name && reminder.product.name.en) {
-      product_name = reminder.product.name.en;
+    // Set appropriate message based on time of day
+    let title = 'Medication Reminder';
+    let body = '';
+    
+    switch (time_of_day) {
+      case 'morning':
+        body = "Good morning! Time to take your morning medication.";
+        break;
+      case 'afternoon':
+        body = "Don't forget your afternoon medication!";
+        break;
+      case 'night':
+        body = "Time for your evening medication. Don't forget!";
+        break;
+      default:
+        body = "Time to take your medication!";
     }
 
     // Create notification payload
     const notification = {
-      title: 'Medication Reminder',
-      body: `Time to take your ${product_name} (${time_of_day})`
+      title,
+      body
     };
 
     // Additional data for the app
     const data = {
-      reminder_id: reminder._id.toString(),
-      product_id: reminder.product.toString(),
+      type: 'medication_reminder',
       time_of_day: time_of_day,
-      click_action: 'REMINDER_NOTIFICATION'
+      timestamp: new Date().toISOString(),
+      click_action: 'MEDICATION_REMINDER'
     };
 
-    // Send notification
-    const result = await firebase.send_notification(
-      user.fcm_token,
-      notification,
-      data
-    );
-
-    // Update last notification sent timestamp
-    if (time_of_day === 'morning' && reminder.morning_reminder) {
-      reminder.morning_reminder.last_notification_sent = new Date();
-    } else if (time_of_day === 'afternoon' && reminder.afternoon_reminder) {
-      reminder.afternoon_reminder.last_notification_sent = new Date();
-    } else if (time_of_day === 'night' && reminder.night_reminder) {
-      reminder.night_reminder.last_notification_sent = new Date();
+    // Send the notification
+    const result = await firebase.send_notification(user.fcm_token, notification, data);
+    
+    if (result && result.success) {
+      console.log(`Medication reminder sent successfully to user ${user._id} for ${time_of_day}`);
+      
+      // Update last reminder sent time
+      await DosageCheckin.findByIdAndUpdate(dosage_checkin._id, {
+        last_reminder_sent: new Date()
+      });
+      
+      return { success: true, message_id: result.message_id };
+    } else {
+      console.log(`Failed to send medication reminder to user ${user._id} for ${time_of_day}:`, result?.error);
+      return { success: false, error: result?.error };
     }
 
-    await reminder.save();
-    return result;
   } catch (error) {
-    console.error(`Error sending notification for reminder ${reminder._id}:`, error);
-    return null;
+    console.error(`Error sending medication reminder to user ${user._id}:`, error);
+    return { success: false, error: error.message };
   }
 };
 
 /**
- * Process all pending reminders and send notifications
- * Called by the cron job
+ * Send medication reminders to all users with dosage checkins
+ * @param {String} time_of_day - The time of day (morning, afternoon, night)
+ * @returns {Promise} - Promise that resolves with the results
+ */
+const send_medication_reminders = async (time_of_day) => {
+  try {
+    console.log(`Sending medication reminders for ${time_of_day}...`);
+
+    // Get all active dosage checkins
+    const dosage_checkins = await DosageCheckin.find({
+      is_active: true,
+      'reminder_settings.enabled': true
+    }).populate('user', '_id fcm_token name');
+
+    if (dosage_checkins.length === 0) {
+      console.log('No active dosage checkins found');
+      return { success: true, sent: 0, failed: 0 };
+    }
+
+    console.log(`Found ${dosage_checkins.length} active dosage checkins`);
+
+    let sent_count = 0;
+    let failed_count = 0;
+
+    // Send notifications to all users
+    const notification_promises = dosage_checkins.map(async (dosage_checkin) => {
+      try {
+        const user = dosage_checkin.user;
+        
+        // Skip if user doesn't have FCM token
+        if (!user || !user.fcm_token) {
+          failed_count++;
+          return;
+        }
+
+        const result = await send_medication_reminder_to_user(user, time_of_day, dosage_checkin);
+        if (result && result.success) {
+          sent_count++;
+        } else {
+          failed_count++;
+        }
+      } catch (error) {
+        console.error(`Error sending medication reminder for dosage checkin ${dosage_checkin._id}:`, error);
+        failed_count++;
+      }
+    });
+
+    // Wait for all notifications to be processed
+    await Promise.all(notification_promises);
+
+    console.log(`Medication reminders processed for ${time_of_day}: ${sent_count} sent, ${failed_count} failed`);
+    return { success: true, sent: sent_count, failed: failed_count };
+
+  } catch (error) {
+    console.error(`Error sending medication reminders for ${time_of_day}:`, error);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
+ * Check if a scheduled time falls within the current 5-minute window
+ * @param {String} scheduled_time - Time in HH:MM format
+ * @param {Date} current_time - Current time object
+ * @returns {Boolean} - True if scheduled time is within current 5-minute window
+ */
+const is_within_notification_window = (scheduled_time, current_time) => {
+  try {
+    const [scheduled_hour, scheduled_minute] = scheduled_time.split(':').map(Number);
+    
+    // Create scheduled time object for today
+    const scheduled_date = new Date(current_time);
+    scheduled_date.setHours(scheduled_hour, scheduled_minute, 0, 0);
+    
+    // Calculate the difference in minutes
+    const time_diff_ms = current_time.getTime() - scheduled_date.getTime();
+    const time_diff_minutes = Math.floor(time_diff_ms / (1000 * 60));
+    
+    // Check if we're within 0-4 minutes after the scheduled time
+    // This ensures notifications are sent if cron runs within 5 minutes of scheduled time
+    return time_diff_minutes >= 0 && time_diff_minutes < 5;
+    
+  } catch (error) {
+    console.error('Error checking notification window:', error);
+    return false;
+  }
+};
+
+/**
+ * Process all pending medication reminders based on dosage checkins
+ * Called by the cron job every 5 minutes
  */
 exports.process_pending_reminders = async () => {
   try {
-    // Get all reminders that need notifications
-    const pending_reminders = await reminder_service.get_pending_reminders();
-    // console.log(`Found ${pending_reminders.length} pending reminders to process`);
-
-    // Process each reminder
-    const results = [];
-    for (const { reminder, time_of_day } of pending_reminders) {
-      const result = await exports.send_medication_reminder(reminder, time_of_day);
-      results.push({
-        reminder_id: reminder._id,
-        time_of_day,
-        success: !!result
-      });
+    console.log('Processing pending medication reminders...');
+    
+    // Get all active dosage checkins with reminder settings enabled
+    const dosage_checkins = await DosageCheckin.find({
+      is_active: true,
+      'reminder_settings.enabled': true
+    }).populate('user', '_id fcm_token name');
+    
+    if (dosage_checkins.length === 0) {
+      console.log('No active dosage checkins with reminders enabled');
+      return;
     }
 
-    return {
-      processed: pending_reminders.length,
-      results
-    };
+    const current_time = new Date();
+    const current_hour = current_time.getHours().toString().padStart(2, '0');
+    const current_minute = current_time.getMinutes().toString().padStart(2, '0');
+    const current_time_string = `${current_hour}:${current_minute}`;
+
+    console.log(`Current time: ${current_time_string}`);
+    console.log(`Found ${dosage_checkins.length} dosage checkins with reminders enabled`);
+
+    const time_types = ['morning', 'afternoon', 'night'];
+    let total_sent = 0;
+    let total_failed = 0;
+
+    // Check each time type
+    for (const time_type of time_types) {
+      const time_field = `${time_type}_time`;
+      
+      // Find dosage checkins that should receive notifications for this time type
+      const eligible_checkins = dosage_checkins.filter(checkin => {
+        const scheduled_time = checkin.reminder_settings[time_field];
+        return scheduled_time && is_within_notification_window(scheduled_time, current_time);
+      });
+
+      if (eligible_checkins.length > 0) {
+        console.log(`Sending ${time_type} medication reminders to ${eligible_checkins.length} users`);
+        
+        // Send notifications to eligible users
+        const notification_promises = eligible_checkins.map(async (dosage_checkin) => {
+          try {
+            const user = dosage_checkin.user;
+            
+            if (!user || !user.fcm_token) {
+              total_failed++;
+              return;
+            }
+
+            const result = await send_medication_reminder_to_user(user, time_type, dosage_checkin);
+            if (result && result.success) {
+              total_sent++;
+            } else {
+              total_failed++;
+            }
+          } catch (error) {
+            console.error(`Error sending ${time_type} reminder for dosage checkin ${dosage_checkin._id}:`, error);
+            total_failed++;
+          }
+        });
+
+        // Wait for all notifications to be processed
+        await Promise.all(notification_promises);
+      }
+    }
+
+    console.log(`Medication reminders processing completed: ${total_sent} sent, ${total_failed} failed`);
+
   } catch (error) {
-    console.error('Error processing pending reminders:', error);
-    throw error;
+    console.error('Error processing pending medication reminders:', error);
   }
 };
+
+// Export functions for testing and external use
+exports.send_medication_reminders = send_medication_reminders;
+exports.send_medication_reminder_to_user = send_medication_reminder_to_user;
