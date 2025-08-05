@@ -98,10 +98,64 @@ const firebase_auth_validation = [
     .isString().withMessage('FCM token must be a string')
 ];
 
+/**
+ * Validation rules for phone auth send OTP
+ */
+const phone_auth_send_otp_validation = [
+  body('phone')
+    .notEmpty().withMessage('Phone number is required')
+    .isLength({ min: 10, max: 15 }).withMessage('Phone number must be between 10 and 15 digits')
+    .matches(/^[+]?[0-9]+$/).withMessage('Phone number can only contain digits and optional + prefix')
+];
+
+/**
+ * Validation rules for phone auth verify OTP
+ */
+const phone_auth_verify_validation = [
+  body('phone')
+    .notEmpty().withMessage('Phone number is required')
+    .isLength({ min: 10, max: 15 }).withMessage('Phone number must be between 10 and 15 digits')
+    .matches(/^[+]?[0-9]+$/).withMessage('Phone number can only contain digits and optional + prefix'),
+    
+  body('otp')
+    .notEmpty().withMessage('OTP is required')
+    .isLength({ min: 4, max: 6 }).withMessage('OTP must be 4-6 digits'),
+    
+  body('fcm_token')
+    .optional()
+    .isString().withMessage('FCM token must be a string')
+];
+
+/**
+ * Validation rules for phone auth complete profile
+ */
+const phone_auth_complete_profile_validation = [
+  body('phone')
+    .notEmpty().withMessage('Phone number is required')
+    .isLength({ min: 10, max: 15 }).withMessage('Phone number must be between 10 and 15 digits')
+    .matches(/^[+]?[0-9]+$/).withMessage('Phone number can only contain digits and optional + prefix'),
+    
+  body('name')
+    .notEmpty().withMessage('Name is required')
+    .trim()
+    .isLength({ min: 2, max: 50 }).withMessage('Name must be between 2 and 50 characters'),
+    
+  body('email')
+    .notEmpty().withMessage('Email is required')
+    .isEmail().withMessage('Please provide a valid email address'),
+    
+  body('fcm_token')
+    .optional()
+    .isString().withMessage('FCM token must be a string')
+];
+
 module.exports = {
   register_validation,
   otp_validation,
   login_validation,
   firebase_auth_validation,
-  checkout_login_validation
+  checkout_login_validation,
+  phone_auth_send_otp_validation,
+  phone_auth_verify_validation,
+  phone_auth_complete_profile_validation
 };

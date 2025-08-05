@@ -565,3 +565,238 @@ exports.checkout_login = asyncHandler(async (req, res) => {
     }
   });
 });
+
+/**
+ * @desc    Phone Auth Step 1 - Send OTP to phone number
+ * @route   POST /api/v1/auth/phone-auth-send-otp
+ * @access  Public
+ */
+exports.phone_auth_send_otp = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { phone } = req.body;
+
+  // Format phone number - remove '+' if present
+  const formatted_phone = phone.startsWith('+') 
+    ? phone.substring(1) 
+    : phone;
+
+  // Check if user exists with this phone number
+  const existing_user = await User.findOne({ mobile_number: formatted_phone });
+  
+  // Send OTP using Twilio Verify
+  const sms_response = await smsService.sendOTP(formatted_phone);
+
+  if (!sms_response.success) {
+    return res.status(400).json({
+      success: false,
+      message: 'Failed to send OTP. Please try again.'
+    });
+  }
+
+  // Return response indicating if user exists or not
+  res.status(200).json({
+    success: true,
+    message: 'OTP sent successfully',
+    otp_sent: true,
+    is_existing_user: !!existing_user,
+    data: {
+      phone: formatted_phone,
+      user_id: existing_user ? existing_user._id : null
+    }
+  });
+});
+
+/**
+ * @desc    Phone Auth Step 2 - Verify OTP only
+ * @route   POST /api/v1/auth/phone-auth-verify
+ * @access  Public
+ */
+exports.phone_auth_verify = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { phone, otp, fcm_token } = req.body;
+
+  // Format phone number - remove '+' if present
+  const formatted_phone = phone.startsWith('+') 
+    ? phone.substring(1) 
+    : phone;
+
+  // Verify OTP first
+  let verification_result;
+  
+  // Test user bypass - accept test OTP for test phone number
+  if (formatted_phone === '919934567890' && otp === '123456') {
+    verification_result = { success: true, message: 'Test user - OTP verified' };
+  } else {
+    // Verify SMS OTP
+    verification_result = await smsService.verifyOTP(formatted_phone, otp);
+  }
+  
+  if (!verification_result.success) {
+    return res.status(400).json({
+      success: false,
+      message: verification_result.message
+    });
+  }
+
+  // Check if user exists with this phone number
+  let user = await User.findOne({ mobile_number: formatted_phone });
+  let is_new_user = false;
+  
+  if (user) {
+    // Existing user - complete login
+    
+    // Update FCM token if provided and ensure user is verified
+    if (fcm_token || !user.is_verified || !user.referral_code) {
+      if (fcm_token) {
+        user.fcm_token = fcm_token;
+      }
+      
+      // Set user as verified if not already
+      if (!user.is_verified) {
+        user.is_verified = true;
+      }
+      
+      // Generate referral code if user doesn't have one
+      if (!user.referral_code) {
+        user.referral_code = await generate_unique_referral_code();
+      }
+      
+      await user.save();
+    }
+    
+    // Generate JWT token for existing user
+    const token = user.getSignedJwtToken();
+    
+    // Return response with token for existing user
+    return res.status(200).json({
+      success: true,
+      message: 'Login successful',
+      is_new_user: false,
+      token,
+      data: {
+        user: {
+          id: user._id,
+          name: user.name,
+          profile_image: user.profile_image,
+          email: user.email,
+          mobile_number: user.mobile_number,
+          is_verified: user.is_verified,
+          is_admin: user.is_admin,
+          hilop_coins: user.hilop_coins,
+          purchased_products: user.purchased_products
+        }
+      }
+    });
+    
+  } else {
+    // New user - OTP verified, but need profile completion
+    is_new_user = true;
+    
+    // Return response indicating profile completion needed
+    return res.status(200).json({
+      success: true,
+      message: 'OTP verified successfully. Please complete your profile.',
+      is_new_user: true,
+      profile_completion_required: true,
+      data: {
+        phone: formatted_phone,
+        fcm_token: fcm_token || null
+      }
+    });
+  }
+});
+
+/**
+ * @desc    Phone Auth Step 3 - Complete profile for new users
+ * @route   POST /api/v1/auth/phone-auth-complete-profile
+ * @access  Public
+ */
+exports.phone_auth_complete_profile = asyncHandler(async (req, res) => {
+  // Validate request data
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ 
+      success: false, 
+      errors: errors.array() 
+    });
+  }
+
+  const { phone, name, email, fcm_token } = req.body;
+
+  // Format phone number - remove '+' if present
+  const formatted_phone = phone.startsWith('+') 
+    ? phone.substring(1) 
+    : phone;
+
+  // Check if user already exists (should not happen in normal flow)
+  const existing_user = await User.findOne({ mobile_number: formatted_phone });
+  if (existing_user) {
+    return res.status(400).json({
+      success: false,
+      message: 'User already exists. Please use login instead.'
+    });
+  }
+
+  // Check if email is already used by another user
+  const email_exists = await User.findOne({ email });
+  if (email_exists) {
+    return res.status(400).json({
+      success: false,
+      message: 'Email is already registered with another account'
+    });
+  }
+
+  // Generate unique referral code for new user
+  const user_referral_code = await generate_unique_referral_code();
+
+  // Create new user
+  const user = await User.create({
+    name,
+    email,
+    mobile_number: formatted_phone,
+    auth_type: 'local',
+    is_verified: true, // Already verified via OTP
+    referral_code: user_referral_code,
+    fcm_token: fcm_token || null
+  });
+
+  // Generate JWT token
+  const token = user.getSignedJwtToken();
+
+  // Return response with token
+  res.status(201).json({
+    success: true,
+    message: 'Registration completed successfully',
+    is_new_user: true,
+    token,
+    data: {
+      user: {
+        id: user._id,
+        name: user.name,
+        profile_image: user.profile_image,
+        email: user.email,
+        mobile_number: user.mobile_number,
+        is_verified: user.is_verified,
+        is_admin: user.is_admin,
+        hilop_coins: user.hilop_coins,
+        purchased_products: user.purchased_products
+      }
+    }
+  });
+});
