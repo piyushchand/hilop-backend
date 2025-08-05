@@ -291,7 +291,7 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
   }
 
   // Update FCM token if provided and ensure user is verified
-  if (fcm_token || !user.is_verified) {
+  if (fcm_token || !user.is_verified || !user.referral_code) {
     if (fcm_token) {
       user.fcm_token = fcm_token;
     }
@@ -299,6 +299,11 @@ exports.verify_login_otp = asyncHandler(async (req, res) => {
     // Set user as verified if not already
     if (!user.is_verified) {
       user.is_verified = true;
+    }
+    
+    // Generate referral code if user doesn't have one
+    if (!user.referral_code) {
+      user.referral_code = await generate_unique_referral_code();
     }
     
     await user.save();
