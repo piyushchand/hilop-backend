@@ -464,7 +464,8 @@ const generate_label = async (waybill) => {
     // Prepare request parameters according to Delhivery API format
     const params = {
       wbns: waybill, // waybill numbers parameter
-      pdf: 'true'    // request PDF format
+      pdf: 'true',    // request PDF format
+      pdf_size: '4R', // PDF size
     };
     
     // Make API request
