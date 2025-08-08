@@ -271,6 +271,7 @@ async function create_shipping_order(order, address, products, session) {
         cod_amount: order.payment.method === 'cod' ? order.total.toString() : '0',
         name: address.name,
         address: address.address,
+        landmark: address.landmark || '',
         city: address.city,
         state: address.state,
         country: address.country,
