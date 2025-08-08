@@ -8,6 +8,7 @@ const firebase = require('../../../config/firebase');
 const User = require('../user/user.model');
 const DietLog = require('./diet_log.model');
 const Company = require('../company/company.model');
+const NotificationSettings = require('../notification/notification_settings.model');
 const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_window } = require('../../utils/timezone');
 
 /**
@@ -18,32 +19,24 @@ const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_wi
  */
 const send_diet_reminder_to_user = async (user, notification_type) => {
   try {
+    // Get notification settings for diet reminders
+    const notificationSettings = await NotificationSettings.getSettings('diet_reminder');
+    
+    // Check if diet reminders are enabled
+    if (!notificationSettings.is_enabled) {
+      console.log(`Diet reminders are disabled - skipping user ${user._id}`);
+      return { success: false, error: 'Diet reminders disabled' };
+    }
+
     // Skip if no FCM token
     if (!user || !user.fcm_token) {
       console.log(`No FCM token for user ${user._id} for diet reminder`);
       return { success: false, error: 'No FCM token' };
     }
 
-    // Set appropriate message based on notification type
-    let title = 'Diet Log Reminder';
-    let body = '';
-    
-    switch (notification_type) {
-      case 'morning':
-        body = "Good morning! Remember to log your breakfast today.";
-        break;
-      case 'noon':
-        body = "It's lunchtime! Remember to log your meal.";
-        break;
-      case 'night':
-        body = "Dinner time! Remember to log your evening meal.";
-        break;
-      case 'final':
-        body = "Have you logged all your meals today? Don't forget before going to bed!";
-        break;
-      default:
-        body = "Don't forget to log your meals today!";
-    }
+    // Get customizable title and message from settings
+    const title = notificationSettings.title || 'Diet Log Reminder';
+    const body = notificationSettings.getMessage(notification_type);
 
     // Create notification payload
     const notification = {
