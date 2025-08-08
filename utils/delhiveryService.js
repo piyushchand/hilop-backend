@@ -124,7 +124,7 @@ const create_order = async (orderData) => {
     const shipment = {
       client: DELHIVERY_AUTH.CLIENT_NAME,
       name: orderData.name,
-      add: orderData.address,
+      add: `${orderData.address}, ${orderData.landmark || ''}`,
       pin: orderData.pin,
       city: orderData.city,
       state: orderData.state,
