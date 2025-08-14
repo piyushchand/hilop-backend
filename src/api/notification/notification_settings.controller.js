@@ -190,10 +190,97 @@ const toggle_notification_status = async (req, res) => {
   }
 };
 
+/**
+ * Toggle time-specific notification status
+ * @route PATCH /notification-settings/:type/time/:timeOfDay/toggle
+ * @access Admin
+ */
+const toggle_time_notification_status = async (req, res) => {
+  try {
+    const { type, timeOfDay } = req.params;
+    const { enabled } = req.body;
+
+    // Validate notification type
+    if (!['medication_reminder', 'diet_reminder'].includes(type)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid notification type. Must be medication_reminder or diet_reminder'
+      });
+    }
+
+    // Validate time of day based on notification type
+    const validTimes = {
+      medication_reminder: ['morning', 'afternoon', 'night'],
+      diet_reminder: ['morning', 'noon', 'night', 'final']
+    };
+
+    if (!validTimes[type].includes(timeOfDay)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid time of day for ${type}. Must be one of: ${validTimes[type].join(', ')}`
+      });
+    }
+
+    // Get current settings
+    const settings = await NotificationSettings.getSettings(type);
+
+    // Initialize time_settings if it doesn't exist
+    if (!settings.time_settings) {
+      settings.time_settings = {};
+    }
+
+    // Initialize the specific time setting if it doesn't exist
+    if (!settings.time_settings[timeOfDay]) {
+      settings.time_settings[timeOfDay] = {
+        enabled: true,
+        time: getDefaultTime(timeOfDay)
+      };
+    }
+
+    // Toggle or set the enabled status
+    if (typeof enabled === 'boolean') {
+      settings.time_settings[timeOfDay].enabled = enabled;
+    } else {
+      settings.time_settings[timeOfDay].enabled = !settings.time_settings[timeOfDay].enabled;
+    }
+
+    // Save the updated settings
+    await settings.save();
+
+    res.status(200).json({
+      success: true,
+      message: `${timeOfDay} notifications for ${type} ${settings.time_settings[timeOfDay].enabled ? 'enabled' : 'disabled'}`,
+      data: settings
+    });
+  } catch (error) {
+    console.error(`Error toggling time notification status for ${req.params.type}:`, error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to toggle time notification status',
+      error: error.message
+    });
+  }
+};
+
+/**
+ * Helper function to get default time for each time of day
+ */
+const getDefaultTime = (timeOfDay) => {
+  const defaultTimes = {
+    morning: "09:00",
+    afternoon: "14:00",
+    night: "21:00",
+    noon: "12:00",
+    final: "22:00"
+  };
+  return defaultTimes[timeOfDay] || "12:00";
+};
+
 module.exports = {
   get_all_notification_settings,
   get_notification_settings_by_type,
   update_notification_settings,
   reset_notification_settings,
-  toggle_notification_status
+  toggle_notification_status,
+  toggle_time_notification_status
 };

@@ -22,10 +22,16 @@ const send_diet_reminder_to_user = async (user, notification_type) => {
     // Get notification settings for diet reminders
     const notificationSettings = await NotificationSettings.getSettings('diet_reminder');
     
-    // Check if diet reminders are enabled
+    // Check if diet reminders are enabled globally and for this specific time
     if (!notificationSettings.is_enabled) {
-      console.log(`Diet reminders are disabled - skipping user ${user._id}`);
-      return { success: false, error: 'Diet reminders disabled' };
+      console.log(`Diet reminders are globally disabled - skipping user ${user._id}`);
+      return { success: false, error: 'Diet reminders globally disabled' };
+    }
+    
+    // Check if this specific time is enabled
+    if (!notificationSettings.isTimeEnabled(notification_type)) {
+      console.log(`Diet reminders for ${notification_type} are disabled - skipping user ${user._id}`);
+      return { success: false, error: `Diet reminders for ${notification_type} disabled` };
     }
 
     // Skip if no FCM token

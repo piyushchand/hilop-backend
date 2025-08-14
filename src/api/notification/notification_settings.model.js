@@ -16,6 +16,31 @@ const notificationSettingsSchema = new mongoose.Schema({
     default: true,
     required: true
   },
+  // Time-based enable/disable flags
+  time_settings: {
+    // For medication reminders
+    morning: {
+      enabled: { type: Boolean, default: true },
+      time: { type: String, default: "09:00" }
+    },
+    afternoon: {
+      enabled: { type: Boolean, default: true },
+      time: { type: String, default: "14:00" }
+    },
+    night: {
+      enabled: { type: Boolean, default: true },
+      time: { type: String, default: "21:00" }
+    },
+    // For diet reminders
+    noon: {
+      enabled: { type: Boolean, default: true },
+      time: { type: String, default: "12:00" }
+    },
+    final: {
+      enabled: { type: Boolean, default: true },
+      time: { type: String, default: "22:00" }
+    }
+  },
   messages: {
     // For medication reminders
     morning: {
@@ -107,33 +132,57 @@ notificationSettingsSchema.statics.updateSettings = async function(notificationT
 
 // Instance method to get message for specific time/type
 notificationSettingsSchema.methods.getMessage = function(timeOfDay) {
-  if (this.notification_type === 'medication_reminder') {
-    switch (timeOfDay) {
-      case 'morning':
-        return this.messages.morning || "Good morning! Time to take your morning medication.";
-      case 'afternoon':
-        return this.messages.afternoon || "Don't forget your afternoon medication!";
-      case 'night':
-        return this.messages.night || "Time for your evening medication. Don't forget!";
-      default:
-        return this.messages.default || "Time to take your medication!";
+  try {
+    // Handle different time types for different notification types
+    if (this.notification_type === 'medication_reminder') {
+      // For medication: morning, afternoon, night, default
+      if (timeOfDay === 'morning' && this.messages.morning) {
+        return this.messages.morning;
+      } else if (timeOfDay === 'afternoon' && this.messages.afternoon) {
+        return this.messages.afternoon;
+      } else if (timeOfDay === 'night' && this.messages.night) {
+        return this.messages.night;
+      }
+    } else if (this.notification_type === 'diet_reminder') {
+      // For diet: morning, noon, night, final, default
+      if (timeOfDay === 'morning' && this.messages.morning) {
+        return this.messages.morning;
+      } else if (timeOfDay === 'noon' && this.messages.noon) {
+        return this.messages.noon;
+      } else if (timeOfDay === 'night' && this.messages.night) {
+        return this.messages.night;
+      } else if (timeOfDay === 'final' && this.messages.final) {
+        return this.messages.final;
+      }
     }
-  } else if (this.notification_type === 'diet_reminder') {
-    switch (timeOfDay) {
-      case 'morning':
-        return this.messages.morning || "Good morning! Remember to log your breakfast today.";
-      case 'noon':
-        return this.messages.noon || "It's lunchtime! Remember to log your meal.";
-      case 'night':
-        return this.messages.night || "Dinner time! Remember to log your evening meal.";
-      case 'final':
-        return this.messages.final || "Have you logged all your meals today? Don't forget before going to bed!";
-      default:
-        return this.messages.default || "Don't forget to log your meals today!";
-    }
+    
+    // Return default message if specific time message not found
+    return this.messages.default || 'Reminder notification';
+  } catch (error) {
+    console.error('Error getting message:', error);
+    return 'Reminder notification';
   }
-  
-  return this.messages.default || "Don't forget your reminder!";
+};
+
+// Instance method to check if a specific time is enabled
+notificationSettingsSchema.methods.isTimeEnabled = function(timeOfDay) {
+  try {
+    // First check if the notification type is globally enabled
+    if (!this.is_enabled) {
+      return false;
+    }
+    
+    // Check if the specific time is enabled
+    if (this.time_settings && this.time_settings[timeOfDay]) {
+      return this.time_settings[timeOfDay].enabled !== false; // Default to true if not explicitly set
+    }
+    
+    // If time_settings doesn't exist or the specific time isn't configured, default to enabled
+    return true;
+  } catch (error) {
+    console.error('Error checking if time is enabled:', error);
+    return true; // Default to enabled on error
+  }
 };
 
 const NotificationSettings = mongoose.model('NotificationSettings', notificationSettingsSchema);

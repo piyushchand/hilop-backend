@@ -11,7 +11,8 @@ const {
   get_notification_settings_by_type,
   update_notification_settings,
   reset_notification_settings,
-  toggle_notification_status
+  toggle_notification_status,
+  toggle_time_notification_status
 } = require('./notification_settings.controller');
 
 // Import validators
@@ -61,5 +62,12 @@ router.patch('/:type/toggle', notification_type_validation, toggle_notification_
  * @access  Admin
  */
 router.post('/:type/reset', notification_type_validation, reset_notification_settings);
+
+/**
+ * @route   PATCH /api/notification-settings/:type/time/:timeOfDay/toggle
+ * @desc    Toggle time-specific notification enabled/disabled status
+ * @access  Admin
+ */
+router.patch('/:type/time/:timeOfDay/toggle', toggle_time_notification_status);
 
 module.exports = router;

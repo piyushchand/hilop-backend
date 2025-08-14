@@ -22,10 +22,16 @@ const send_medication_reminder_to_user = async (user, time_of_day, dosage_checki
     // Get notification settings for medication reminders
     const notificationSettings = await NotificationSettings.getSettings('medication_reminder');
     
-    // Check if medication reminders are enabled
+    // Check if medication reminders are enabled globally and for this specific time
     if (!notificationSettings.is_enabled) {
-      console.log(`Medication reminders are disabled - skipping user ${user._id}`);
-      return { success: false, error: 'Medication reminders disabled' };
+      console.log(`Medication reminders are globally disabled - skipping user ${user._id}`);
+      return { success: false, error: 'Medication reminders globally disabled' };
+    }
+    
+    // Check if this specific time is enabled
+    if (!notificationSettings.isTimeEnabled(time_of_day)) {
+      console.log(`Medication reminders for ${time_of_day} are disabled - skipping user ${user._id}`);
+      return { success: false, error: `Medication reminders for ${time_of_day} disabled` };
     }
 
     // Skip if no FCM token
