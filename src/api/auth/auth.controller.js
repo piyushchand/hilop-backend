@@ -620,15 +620,19 @@ exports.phone_auth_send_otp = asyncHandler(async (req, res) => {
     });
   }
 
+  // Check if user exists and is not deleted
+  const is_existing_user = existing_user && !existing_user.is_deleted;
+
   // Return response indicating if user exists or not
+  // For deleted users, we'll treat them as new users (is_existing_user: false)
   res.status(200).json({
     success: true,
     message: 'OTP sent successfully',
     otp_sent: true,
-    is_existing_user: !!existing_user,
+    is_existing_user: is_existing_user,
     data: {
       phone: formatted_phone,
-      user_id: existing_user ? existing_user._id : null
+      user_id: is_existing_user ? existing_user._id : null
     }
   });
 });
@@ -677,15 +681,8 @@ exports.phone_auth_verify = asyncHandler(async (req, res) => {
   let user = await User.findOne({ mobile_number: formatted_phone });
   let is_new_user = false;
   
-  if (user) {
-    // Check if account was previously deleted
-    if (user.is_deleted) {
-      // Prevent login for deleted accounts
-      return res.status(403).json({
-        success: false,
-        message: 'Your account has been deleted. Please contact support for assistance.'
-      });
-    }
+  if (user && !user.is_deleted) {
+    // User exists and is not deleted
     
     // Existing user - complete login
     
