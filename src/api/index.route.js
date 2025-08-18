@@ -34,6 +34,7 @@ const webhook_routes = require('./webhook/webhook.route');
 const shipping_routes = require('./shipping/shipping.route');
 const analytics_routes = require('./analytics/analytics.route');
 const dashboard_routes = require('./dashboard/dashboard.route');
+const notification_settings_routes = require('./notification/notification_settings.route');
 
 // Mount routes
 router.use('/auth', auth_routes);
@@ -64,6 +65,7 @@ router.use('/webhook', webhook_routes);
 router.use('/shipping', shipping_routes);
 router.use('/analytics', analytics_routes);
 router.use('/dashboard', dashboard_routes);
+router.use('/notification-settings', notification_settings_routes);
 
 // Health check route
 router.get('/health', (req, res) => {

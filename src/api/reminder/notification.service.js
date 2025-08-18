@@ -7,6 +7,7 @@
 const firebase = require('../../../config/firebase');
 const DosageCheckin = require('../dosage/dosage_checkin.model');
 const User = require('../user/user.model');
+const NotificationSettings = require('../notification/notification_settings.model');
 const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_window } = require('../../utils/timezone');
 
 /**
@@ -18,6 +19,21 @@ const { get_current_ist_time, get_ist_time_string, is_within_ist_notification_wi
  */
 const send_medication_reminder_to_user = async (user, time_of_day, dosage_checkin) => {
   try {
+    // Get notification settings for medication reminders
+    const notificationSettings = await NotificationSettings.getSettings('medication_reminder');
+    
+    // Check if medication reminders are enabled globally and for this specific time
+    if (!notificationSettings.is_enabled) {
+      console.log(`Medication reminders are globally disabled - skipping user ${user._id}`);
+      return { success: false, error: 'Medication reminders globally disabled' };
+    }
+    
+    // Check if this specific time is enabled
+    if (!notificationSettings.isTimeEnabled(time_of_day)) {
+      console.log(`Medication reminders for ${time_of_day} are disabled - skipping user ${user._id}`);
+      return { success: false, error: `Medication reminders for ${time_of_day} disabled` };
+    }
+
     // Skip if no FCM token
     if (!user || !user.fcm_token) {
       console.log(`No FCM token for user ${user._id} for medication reminder`);
@@ -40,23 +56,9 @@ const send_medication_reminder_to_user = async (user, time_of_day, dosage_checki
       }
     }
 
-    // Set appropriate message based on time of day
-    let title = 'Medication Reminder';
-    let body = '';
-    
-    switch (time_of_day) {
-      case 'morning':
-        body = "Good morning! Time to take your morning medication.";
-        break;
-      case 'afternoon':
-        body = "Don't forget your afternoon medication!";
-        break;
-      case 'night':
-        body = "Time for your evening medication. Don't forget!";
-        break;
-      default:
-        body = "Time to take your medication!";
-    }
+    // Get customizable title and message from settings
+    const title = notificationSettings.title || 'Medication Reminder';
+    const body = notificationSettings.getMessage(time_of_day);
 
     // Create notification payload
     const notification = {

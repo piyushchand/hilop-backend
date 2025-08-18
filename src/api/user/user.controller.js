@@ -524,3 +524,34 @@ exports.update_user = async_handler(async (req, res) => {
     }
   });
 });
+
+/**
+ * @desc    Delete user account (soft delete)
+ * @route   DELETE /api/v1/user/delete-account
+ * @access  Private
+ */
+exports.delete_account = async_handler(async (req, res) => {
+  // Get user ID from authenticated user
+  const user_id = req.user.id;
+
+  // Find user by ID
+  const user = await User.findById(user_id);
+
+  if (!user) {
+    return res.status(404).json({
+      success: false,
+      message: 'User not found'
+    });
+  }
+
+  // Soft delete by setting is_deleted flag and removing fcm_token
+  user.is_deleted = true;
+  user.fcm_token = null; // Remove FCM token to stop notifications
+  
+  await user.save();
+
+  res.status(200).json({
+    success: true,
+    message: 'Account deleted successfully'
+  });
+});

@@ -32,11 +32,30 @@ exports.register = asyncHandler(async (req, res) => {
     $or: [{ email }, { mobile_number: formatted_mobile_number }]
   });
 
-  // If user exists and is verified, return error
-  if (existing_user && existing_user.is_verified) {
+  // If user exists, is verified, and not deleted, return error
+  if (existing_user && existing_user.is_verified && !existing_user.is_deleted) {
     return res.status(400).json({
       success: false,
       message: 'User with this email or mobile number already exists'
+    });
+  }
+  
+  // If user exists but is deleted, reactivate the account
+  if (existing_user && existing_user.is_deleted) {
+    existing_user.is_deleted = false;
+    await existing_user.save();
+    
+    // Send OTP using Twilio Verify
+    const sms_response = await smsService.sendOTP(formatted_mobile_number);
+
+    // Return response
+    return res.status(200).json({
+      success: true,
+      message: 'Account reactivated. Please verify your mobile number with the OTP sent.',
+      otp_sent: sms_response.success,
+      data: {
+        user_id: existing_user._id
+      }
     });
   }
   
@@ -659,6 +678,15 @@ exports.phone_auth_verify = asyncHandler(async (req, res) => {
   let is_new_user = false;
   
   if (user) {
+    // Check if account was previously deleted
+    if (user.is_deleted) {
+      // Prevent login for deleted accounts
+      return res.status(403).json({
+        success: false,
+        message: 'Your account has been deleted. Please contact support for assistance.'
+      });
+    }
+    
     // Existing user - complete login
     
     // Update FCM token if provided and ensure user is verified
@@ -747,10 +775,44 @@ exports.phone_auth_complete_profile = asyncHandler(async (req, res) => {
   // Check if user already exists (should not happen in normal flow)
   const existing_user = await User.findOne({ mobile_number: formatted_phone });
   if (existing_user) {
-    return res.status(400).json({
-      success: false,
-      message: 'User already exists. Please use login instead.'
-    });
+    // If the user account was previously deleted, reactivate it
+    if (existing_user.is_deleted) {
+      existing_user.is_deleted = false;
+      existing_user.name = name;
+      existing_user.email = email;
+      if (fcm_token) {
+        existing_user.fcm_token = fcm_token;
+      }
+      await existing_user.save();
+      
+      // Generate JWT token for reactivated user
+      const token = existing_user.getSignedJwtToken();
+      
+      return res.status(200).json({
+        success: true,
+        message: 'Account reactivated successfully',
+        is_new_user: false,
+        token,
+        data: {
+          user: {
+            id: existing_user._id,
+            name: existing_user.name,
+            profile_image: existing_user.profile_image,
+            email: existing_user.email,
+            mobile_number: existing_user.mobile_number,
+            is_verified: existing_user.is_verified,
+            is_admin: existing_user.is_admin,
+            hilop_coins: existing_user.hilop_coins,
+            purchased_products: existing_user.purchased_products
+          }
+        }
+      });
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: 'User already exists. Please use login instead.'
+      });
+    }
   }
 
   // Check if email is already used by another user

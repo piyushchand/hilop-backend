@@ -78,6 +78,10 @@ const UserSchema = new mongoose.Schema({
   referred_by: {
     type: String,
     default: null
+  },
+  is_deleted: {
+    type: Boolean,
+    default: false
   }
 }, {
   timestamps: true
