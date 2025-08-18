@@ -10,7 +10,8 @@ const {
   update_user_validation, 
   create_user_validation,
   admin_update_user_validation,
-  user_list_validation 
+  user_list_validation,
+  delete_account_validation
 } = require('./user.validator');
 const { protect } = require('../../../middleware/auth');
 
@@ -47,6 +48,7 @@ router.use(protect);
 // User profile routes
 router.get('/profile', user_controller.get_profile);
 router.put('/profile', upload.single('profile_image'), update_user_validation, user_controller.update_profile);
+router.delete('/delete-account', delete_account_validation, user_controller.delete_account);
 
 // Admin routes
 router.get('/list', admin, user_list_validation, user_controller.get_users);

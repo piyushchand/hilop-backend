@@ -105,9 +105,16 @@ const user_list_validation = [
     .isIn(['true', 'false']).withMessage('is_verified must be either true or false')
 ];
 
+/**
+ * Validation rules for delete account
+ * No specific validation needed as it uses authenticated user's ID
+ */
+const delete_account_validation = [];
+
 module.exports = {
   update_user_validation,
   create_user_validation,
   admin_update_user_validation,
-  user_list_validation
+  user_list_validation,
+  delete_account_validation
 };
