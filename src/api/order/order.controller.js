@@ -482,16 +482,17 @@ exports.track_order_shipping = async_handler(async (req, res) => {
     // Update order shipping status in our database if it has changed
     if (tracking_info.status && tracking_info.status !== order.shipping.status) {
       order.shipping.status = tracking_info.status;
-      order.shipping.status_code = tracking_info.status_code || '';
+      order.shipping.status = tracking_info.status || '';
       order.shipping.status_details = tracking_info.status_description || '';
       order.shipping.status_date = new Date();
       
       // Update order status based on shipping status
-      if (tracking_info.status_code === 'DL') {
+      if (tracking_info.status === 'DL') {
         order.status = 'delivered';
-      } else if (tracking_info.status_code === 'OFD') {
+      } else if (tracking_info.status === 'Dispatched') {
         order.status = 'shipped';
-      } else if (tracking_info.status_code === 'PKD' || tracking_info.status_code === 'DPC' || tracking_info.status_code === 'INT') {
+      } else if (tracking_info.status === 'Manifested' || tracking_info.status === 'Not Picked' || 
+                 tracking_info.status === 'In Transit' || tracking_info.status === 'Pending') {
         order.status = 'processing';
       }
       
@@ -506,11 +507,10 @@ exports.track_order_shipping = async_handler(async (req, res) => {
         tracking_number: order.shipping.waybill,
         provider: order.shipping.provider,
         status: tracking_info.status || order.shipping.status,
-        status_code: tracking_info.status_code || order.shipping.status_code,
         status_details: tracking_info.status_description || order.shipping.status_details,
         status_date: tracking_info.status_date || order.shipping.status_date,
         estimated_delivery_date: order.estimated_delivery_date,
-        tracking_url: order.shipping.tracking_url || `https://track.delhivery.com/p/${order.shipping.waybill}`,
+        tracking_url: `https://www.delhivery.com/track-v2/package/${order.shipping.waybill}`,
         checkpoints: tracking_info.checkpoints || [],
         last_location: tracking_info.last_location || ''
       }

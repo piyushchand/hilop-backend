@@ -231,15 +231,15 @@ const track_order = async (waybill) => {
     }
     
     const shipmentData = data.ShipmentData[0];
-    const scans = shipmentData.Scans || [];
+    const scans = shipmentData.Shipment.Scans || [];
     
     // Format checkpoints
     const checkpoints = scans.map(scan => ({
-      status_code: scan.ScanCode,
-      status_description: scan.ScanDetail,
-      location: scan.ScannedLocation,
-      date: scan.ScanDateTime.split(' ')[0],
-      time: scan.ScanDateTime.split(' ')[1]
+      status: scan.ScanDetail.Scan,
+      status_description: scan.ScanDetail.Instructions,
+      location: scan.ScanDetail.ScannedLocation,
+      date: scan.ScanDetail.ScanDateTime.split('T')[0],
+      time: scan.ScanDetail.ScanDateTime.split('T')[1].split('.')[0],
     })).sort((a, b) => {
       // Sort by date and time in descending order (newest first)
       const dateA = new Date(`${a.date} ${a.time}`);
@@ -253,7 +253,7 @@ const track_order = async (waybill) => {
     return {
       success: true,
       waybill,
-      status_code: latestStatus ? latestStatus.status_code : 'UKN',
+      status: latestStatus ? latestStatus.status : 'Unknown', 
       status_description: latestStatus ? latestStatus.status_description : 'Unknown',
       status_date: latestStatus ? `${latestStatus.date} ${latestStatus.time}` : null,
       expected_delivery_date: shipmentData.ExpectedDeliveryDate,
