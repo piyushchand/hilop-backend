@@ -294,13 +294,13 @@ const cancel_order = async (waybill) => {
     const data = response.data;
     
     // Check for success
-    if (data.success || data.status === 'success') {
+    if (data.success || data.status === true) {
       return {
         success: true,
         waybill: waybill,
         status: 'Cancelled',
         cancellation_time: new Date().toISOString(),
-        message: data.message || 'Order cancelled successfully'
+        message: data.remark || 'Order cancelled successfully'
       };
     } else {
       throw new Error(data.error || data.message || 'Failed to cancel order');

@@ -19,6 +19,7 @@ const delhiveryService = require('../../../utils/delhiveryService');
 const { DELHIVERY_WAREHOUSE } = require('../../../config/delhiveryConfig');
 const Address = require('../address/address.model');
 const order_service = require('./order.service');
+const refundService = require('../../../utils/refundService');
 
 /**
  * @desc    Create a new order
@@ -264,7 +265,7 @@ exports.get_order = async_handler(async (req, res) => {
 });
 
 /**
- * @desc    Cancel an order
+ * @desc    Cancel an order with Delhivery cancellation and refund processing
  * @route   PUT /api/v1/orders/:id/cancel
  * @access  Private
  */
@@ -312,48 +313,179 @@ exports.cancel_order = async_handler(async (req, res) => {
   session.startTransaction();
 
   try {
-    // Update order status
+    const cancellation_result = {
+      delhivery_cancelled: false,
+      refund_processed: false,
+      coins_restored: false,
+      errors: []
+    };
+
+    // Step 1: Cancel Delhivery order if it has shipping information
+    if (order.shipping && order.shipping.waybill) {
+      try {
+        console.log(`Cancelling Delhivery order with waybill: ${order.shipping.waybill}`);
+        const delhivery_response = await delhiveryService.cancel_order(order.shipping.waybill);
+        
+        if (delhivery_response.success) {
+          cancellation_result.delhivery_cancelled = true;
+          // Update shipping status in order
+          order.shipping.status = 'cancelled';
+          order.shipping.status_date = new Date();
+          order.shipping.cancellation_details = {
+            cancelled_at: delhivery_response.cancellation_time,
+            message: delhivery_response.message
+          };
+          console.log(`Delhivery order cancelled successfully: ${order.shipping.waybill}`);
+        } else {
+          cancellation_result.errors.push(`Delhivery cancellation failed: ${delhivery_response.message}`);
+        }
+      } catch (delhivery_error) {
+        console.error('Delhivery cancellation error:', delhivery_error);
+        cancellation_result.errors.push(`Delhivery cancellation error: ${delhivery_error.message}`);
+      }
+    } else {
+      console.log('No Delhivery waybill found, skipping shipping cancellation');
+    }
+
+    // Step 2: Process refund for paid orders
+    if (order.payment.status === 'completed' || order.hilop_coins_used > 0) {
+      try {
+        const refund_reason = reason || 'Order cancelled by user';
+        const refund_response = await refundService.process_full_refund(order, refund_reason, session);
+        
+        if (refund_response.success) {
+          cancellation_result.refund_processed = true;
+          if (refund_response.coins_restored > 0) {
+            cancellation_result.coins_restored = true;
+          }
+          console.log(`Refund processed successfully for order: ${order.order_number}`);
+        } else {
+          cancellation_result.errors.push(`Refund processing failed: ${refund_response.message}`);
+          // Set refund status to failed if refund processing failed
+          order.refund_status = 'failed';
+        }
+      } catch (refund_error) {
+        console.error('Refund processing error:', refund_error);
+        cancellation_result.errors.push(`Refund processing error: ${refund_error.message}`);
+        order.refund_status = 'failed';
+      }
+    } else {
+      // For COD orders or orders without payment, just restore coins if any
+      if (order.hilop_coins_used > 0) {
+        try {
+          const coins_response = await refundService.restore_coins_only(order, session);
+          if (coins_response.success) {
+            cancellation_result.coins_restored = true;
+          }
+        } catch (coins_error) {
+          console.error('Coins restoration error:', coins_error);
+          cancellation_result.errors.push(`Coins restoration error: ${coins_error.message}`);
+        }
+      }
+      order.refund_status = 'not_applicable';
+    }
+
+    // Step 3: Update order status
     order.status = 'cancelled';
     order.cancelled_at = new Date();
     order.cancelled_reason = reason || 'Cancelled by user';
     
-    // If payment was completed, set refund status to pending
-    if (order.payment.status === 'completed') {
-      order.refund_status = 'pending';
-    }
-    
+    // Save the order with all updates
     await order.save({ session });
-
-    // Refund Hilop coins if they were used
-    if (order.hilop_coins_used > 0) {
-      const user = await User.findById(user_id);
-      user.hilop_coins += order.hilop_coins_used;
-      await user.save({ session });
-    }
 
     // Commit the transaction
     await session.commitTransaction();
     session.endSession();
 
+    // Prepare response
+    const response_data = {
+      order_id: order._id,
+      order_number: order.order_number,
+      status: order.status,
+      cancelled_at: order.cancelled_at,
+      refund_status: order.refund_status,
+      cancellation_details: {
+        delhivery_cancelled: cancellation_result.delhivery_cancelled,
+        refund_processed: cancellation_result.refund_processed,
+        coins_restored: cancellation_result.coins_restored
+      }
+    };
+
+    // Include errors if any (but still return success if order was cancelled)
+    if (cancellation_result.errors.length > 0) {
+      response_data.warnings = cancellation_result.errors;
+    }
+
     res.status(200).json({
       success: true,
       message: 'Order cancelled successfully',
-      data: {
-        order_id: order._id,
-        order_number: order.order_number,
-        status: order.status,
-        refund_status: order.refund_status
-      }
+      data: response_data
     });
+
   } catch (error) {
     // Abort transaction on error
-    await session.abortTransaction();
+    if (session.inTransaction()) {
+      await session.abortTransaction();
+    }
     session.endSession();
     
     console.error('Order cancellation error:', error);
     res.status(500).json({
       success: false,
       message: 'Error cancelling order',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * @desc    Get refund status for an order
+ * @route   GET /api/v1/orders/:id/refund-status
+ * @access  Private
+ */
+exports.get_refund_status = async_handler(async (req, res) => {
+  const order_id = req.params.id;
+  const user_id = req.user.id;
+  
+  // Check if the ID is a valid MongoDB ObjectId
+  if (!mongoose.Types.ObjectId.isValid(order_id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid order ID format'
+    });
+  }
+
+  try {
+    // Find order
+    const order = await Order.findById(order_id);
+
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: 'Order not found'
+      });
+    }
+
+    // Check if the order belongs to the user or if the user is an admin
+    if (order.user.toString() !== user_id && !req.user.is_admin) {
+      return res.status(403).json({
+        success: false,
+        message: 'Not authorized to access this order'
+      });
+    }
+
+    // Get refund status using the refund service
+    const refund_info = await refundService.get_refund_status(order_id);
+
+    res.status(200).json({
+      success: true,
+      data: refund_info
+    });
+  } catch (error) {
+    console.error('Get refund status error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error retrieving refund status',
       error: error.message
     });
   }

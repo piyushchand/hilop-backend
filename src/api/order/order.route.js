@@ -29,6 +29,7 @@ router.delete('/admin/:id', protect, authorize('admin'), order_controller.admin_
 router.get('/:id', protect, order_controller.get_order);
 router.get('/:id/track', protect, order_controller.track_order_shipping);
 router.get('/:id/invoice', protect, order_controller.download_invoice);
+router.get('/:id/refund-status', protect, order_controller.get_refund_status);
 router.put('/:id/cancel', protect, cancel_order_validation, order_controller.cancel_order);
 router.put('/:id/status', protect, authorize('admin'), update_order_status_validation, order_controller.update_order_status);
 
